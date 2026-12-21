@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jacko in motion — action library</title>
+<style>
+  :root { --ink:#111; --mid:#6b6b6b; --line:#111; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; color:var(--ink); background:#fff;
+         background-image:repeating-linear-gradient(0deg, rgba(0,0,0,.05) 0 1px, transparent 1px 5px); }
+  main { max-width:1180px; margin:0 auto; padding:44px 24px 60px; }
+  h1 { font-size:clamp(28px,5vw,52px); letter-spacing:.02em; margin:0 0 6px; text-transform:uppercase; }
+  p.sub { color:var(--mid); margin:0 0 34px; font-size:15px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:22px; }
+  figure { margin:0; border:3px solid var(--line); background:#fff; }
+  figure video { display:block; width:100%; aspect-ratio:1/1; object-fit:cover; }
+  figcaption { padding:10px 12px; border-top:3px solid var(--line); font-size:13px; display:flex; justify-content:space-between; gap:8px; }
+  figcaption .zh { color:var(--mid); }
+  a.back { display:inline-block; margin-top:36px; color:var(--ink); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Jacko in motion</h1>
+  <p class="sub">The approved action library. Every clip starts and ends on the same seated pose, so they chain in any order.</p>
+  <div class="grid">
+    <figure><video src="jacko-walk-hero.mp4" autoplay loop muted playsinline></video><figcaption><span>March in place</span><span class="zh">原地踏步</span></figcaption></figure>
+    <figure><video src="jacko-pounce.mp4" autoplay loop muted playsinline></video><figcaption><span>Pounce</span><span class="zh">扑</span></figcaption></figure>
+    <figure><video src="jacko-leap.mp4" autoplay loop muted playsinline></video><figcaption><span>Leap</span><span class="zh">跳跃</span></figcaption></figure>
+    <figure><video src="jacko-paw-air.mp4" autoplay loop muted playsinline></video><figcaption><span>Paw the air</span><span class="zh">掏空气</span></figcaption></figure>
+    <figure><video src="jacko-pawing-yarn.mp4" autoplay loop muted playsinline></video><figcaption><span>Yarn ball</span><span class="zh">玩毛球</span></figcaption></figure>
+    <figure><video src="jacko-hug-air.mp4" autoplay loop muted playsinline></video><figcaption><span>Stand-up hug</span><span class="zh">站起来抱</span></figcaption></figure>
+    <figure><video src="jacko-stretch.mp4" autoplay loop muted playsinline></video><figcaption><span>Stretch + yawn</span><span class="zh">伸懒腰</span></figcaption></figure>
+  </div>
+  <a class="back" href="../">← Back to portfolio</a>
+</main>
+</body>
+</html>

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Melantha Chen — Software Engineer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root { --ink:#111; --paper:#fff; --gray:#f2f2f2; --mid:#6b6b6b; }
+  html { scroll-behavior:smooth; }
+  body { font-family:'Space Grotesk', system-ui, sans-serif; color:var(--ink); background:var(--paper); }
+  .px { font-family:'Press Start 2P', monospace; }
+  a { color:inherit; }
+  /* ---------- top bar ---------- */
+  header { position:sticky; top:0; z-index:50; background:rgba(255,255,255,.92); backdrop-filter:blur(6px); border-bottom:3px solid var(--ink); }
+  .bar { max-width:1180px; margin:0 auto; display:flex; align-items:center; gap:28px; padding:14px 24px; }
+  .logo { font-family:'Press Start 2P', monospace; font-size:15px; text-decoration:none; }
+  .logo span { background:var(--ink); color:#fff; padding:4px 6px; margin-right:8px; }
+  nav { margin-left:auto; display:flex; gap:26px; font-weight:500; }
+  nav a { text-decoration:none; font-size:15px; }
+  nav a:hover { text-decoration:underline; text-underline-offset:4px; }
+  .btn { display:inline-block; background:var(--ink); color:#fff; text-decoration:none; font-weight:700; padding:10px 18px; border:3px solid var(--ink); box-shadow:4px 4px 0 #bbb; transition:transform .08s, box-shadow .08s; }
+  .btn:hover { transform:translate(2px,2px); box-shadow:2px 2px 0 #bbb; }
+  .btn.ghost { background:#fff; color:var(--ink); }
+  /* ---------- hero ---------- */
+  .hero { padding:56px max(24px, calc(50% - 590px)) 30px; display:grid; grid-template-columns:1.15fr .85fr; gap:40px; align-items:center; background:repeating-linear-gradient(0deg, rgba(0,0,0,.045) 0 1px, transparent 1px 7px); border-bottom:3px solid var(--ink); }
+  .kicker { font-size:13px; letter-spacing:.18em; font-weight:700; color:var(--mid); text-transform:uppercase; margin-bottom:22px; }
+  h1.px { font-size:clamp(38px, 6.2vw, 74px); line-height:1.12; }
+  h1 .line { display:block; overflow:hidden; }
+  h1 .line b { display:inline-block; font-weight:400; animation:pop .5s cubic-bezier(.2,1.6,.4,1) both; }
+  h1 .line:nth-child(2) b { animation-delay:.15s; }
+  @keyframes pop { from { transform:translateY(110%) rotate(2deg); } to { transform:none; } }
+  h1:hover .line b { animation:glitch .3s steps(2) 2; }
+  @keyframes glitch { 25% { transform:translate(3px,-2px); } 75% { transform:translate(-3px,2px); } }
+  .role { font-size:clamp(17px,2vw,21px); margin:26px 0 8px; font-weight:500; max-width:34ch; }
+  .sub { color:var(--mid); max-width:46ch; line-height:1.55; }
+  .cta { display:flex; gap:14px; margin-top:30px; flex-wrap:wrap; }
+  .stats { display:flex; gap:0; margin-top:44px; border:3px solid var(--ink); width:fit-content; flex-wrap:wrap; }
+  .stats div { padding:12px 18px; border-right:3px solid var(--ink); }
+  .stats div:last-child { border-right:none; }
+  .stats b { font-family:'Press Start 2P', monospace; font-size:15px; display:block; margin-bottom:5px; }
+  .stats span { font-size:12.5px; color:var(--mid); }
+  /* cat side */
+  .catwrap { position:relative; justify-self:center; width:min(420px, 90%); }
+  .catcard { position:relative; width:100%; } .catcard::before { content:""; display:block; padding-top:100%; } .catcard video { position:absolute; inset:0; display:block; width:100%; height:100%; mix-blend-mode:multiply; background:transparent; }
+  
+   50% { transform:rotate(1.1deg) translateY(-7px); } }
+  .catstage img.base { display:block; width:100%; }
+  
+   
+    
+  
+  
+  
+   to { background-position:0 160%; } }
+  .catcard img { display:block; width:100%; }
+  
+   to { background-position:0 -140px; } }
+  .bubble { position:absolute; top:-24px; left:-38px; max-width:270px; height:44px; overflow:hidden; background:#fff; border:3px solid var(--ink); padding:12px 14px; font-weight:700; font-size:15.5px; line-height:1.35; box-shadow:5px 5px 0 var(--ink); z-index:2; }
+  .bubble::after { content:""; position:absolute; bottom:-13px; left:44px; width:20px; height:20px; background:#fff; border-right:3px solid var(--ink); border-bottom:3px solid var(--ink); transform:rotate(45deg); }
+  .bubble .cur { display:inline-block; width:9px; background:var(--ink); color:transparent; animation:blink 0.8s steps(1) infinite; }
+  @keyframes blink { 50% { opacity:0; } }
+  .tag { position:absolute; bottom:-16px; right:-10px; background:var(--ink); color:#fff; font-family:'Press Start 2P', monospace; font-size:10px; padding:8px 10px; transform:rotate(-3deg); z-index:2; }
+  /* ---------- sections ---------- */
+  section { max-width:1180px; margin:0 auto; padding:64px 24px 8px; }
+  h2.px { font-size:clamp(20px,3vw,28px); margin-bottom:8px; }
+  .rule { height:3px; background:var(--ink); margin:14px 0 30px; }
+  .secsub { color:var(--mid); margin-bottom:26px; max-width:60ch; line-height:1.55; }
+  .skills { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:18px; }
+  .skillbox { border:3px solid var(--ink); padding:18px; background:#fff; }
+  .skillbox h3 { font-size:13px; letter-spacing:.14em; text-transform:uppercase; margin-bottom:12px; }
+  .chip { display:inline-block; border:2px solid var(--ink); padding:4px 10px; margin:0 6px 8px 0; font-size:14px; font-weight:500; background:var(--gray); }
+  .projects { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; }
+  .proj { border:3px solid var(--ink); padding:22px; display:flex; flex-direction:column; gap:10px; background:#fff; transition:transform .1s, box-shadow .1s; }
+  .proj:hover { transform:translate(-3px,-3px); box-shadow:6px 6px 0 var(--ink); }
+  .proj .kind { font-size:12px; letter-spacing:.14em; font-weight:700; color:var(--mid); text-transform:uppercase; }
+  .proj h3 { font-size:20px; }
+  .proj p { color:#333; line-height:1.55; font-size:15px; flex:1; }
+  .proj .stack { font-size:13px; color:var(--mid); }
+  .proj a { font-weight:700; text-decoration:none; border-bottom:3px solid var(--ink); width:fit-content; }
+  .now { background:var(--ink); color:#fff; }
+  .now p { color:#ddd; } .now .kind { color:#aaa; } .now .stack { color:#aaa; }
+  .now a { border-color:#fff; }
+  .story { display:grid; grid-template-columns:1.2fr .8fr; gap:34px; }
+  .story p { line-height:1.7; color:#222; margin-bottom:14px; }
+  .facts { border:3px solid var(--ink); padding:20px; height:fit-content; }
+  .facts li { list-style:none; padding:9px 0; border-bottom:2px dashed #ccc; font-size:15px; }
+  .facts li:last-child { border-bottom:none; }
+  .facts b { font-family:'Press Start 2P', monospace; font-size:11px; display:block; margin-bottom:4px; }
+  footer { max-width:1180px; margin:70px auto 0; padding:34px 24px 46px; border-top:3px solid var(--ink); display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  footer .px { font-size:13px; }
+  footer .links { margin-left:auto; display:flex; gap:12px; }
+  @media (max-width:860px) {
+    .hero { grid-template-columns:1fr; padding-top:36px; }
+    .catwrap { order:-1; width:min(330px,88%); }
+    .bubble { left:-8px; }
+    nav { display:none; }
+    .story { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="logo" href="#"><span>MC</span>MELANTHA.EXE</a>
+    <nav>
+      <a href="#skillset">Skillset</a>
+      <a href="#projects">Projects</a>
+      <a href="#story">Story</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <a class="btn" href="https://github.com/MelanthaChen" target="_blank" rel="noopener">GitHub ↗</a>
+  </div>
+</header>
+
+<div class="hero">
+  <div>
+    <div class="kicker">Portfolio — Boston, MA</div>
+    <h1 class="px">
+      <span class="line"><b>MELANTHA</b></span>
+      <span class="line"><b>CHEN</b></span>
+    </h1>
+    <p class="role">Software Engineer — Backend &amp; Full-Stack, Applied AI &amp; LLM Systems.</p>
+    <p class="sub">I build the parts of AI products that have to survive real users: APIs, evaluation pipelines, RAG systems, and the dashboards that explain them. Supervised, at all times, by a cat named Jacko.</p>
+    <div class="cta">
+      <a class="btn" href="#projects">See projects ↓</a>
+      <a class="btn ghost" href="https://www.linkedin.com/in/yuxuan-chen-739160245/" target="_blank" rel="noopener">LinkedIn ↗</a>
+    </div>
+    <div class="stats">
+      <div><b>47</b><span>REST APIs shipped</span></div>
+      <div><b>7</b><span>investor personas</span></div>
+      <div><b>1,842</b><span>Q&amp;A pairs generated</span></div>
+      <div><b>1</b><span>cat supervising</span></div>
+    </div>
+  </div>
+  <div class="catwrap">
+    <div class="bubble"><span id="type"></span><span class="cur">|</span></div>
+    <div class="catcard"><video id="jackoLoop" src="clips/jacko-loop.mp4" autoplay muted loop playsinline></video></div>
+  </div>
+</div>
+
+<section id="skillset">
+  <h2 class="px">SKILLSET</h2>
+  <div class="rule"></div>
+  <div class="skills">
+    <div class="skillbox"><h3>Languages</h3><span class="chip">Python</span><span class="chip">Java</span><span class="chip">TypeScript</span><span class="chip">JavaScript</span><span class="chip">SQL</span></div>
+    <div class="skillbox"><h3>Backend</h3><span class="chip">FastAPI</span><span class="chip">PostgreSQL</span><span class="chip">REST APIs</span><span class="chip">Docker</span><span class="chip">AWS / GCP</span><span class="chip">Pub/Sub</span></div>
+    <div class="skillbox"><h3>Frontend</h3><span class="chip">React</span><span class="chip">Vite</span><span class="chip">HTML / CSS</span></div>
+    <div class="skillbox"><h3>AI &amp; Data</h3><span class="chip">LLM evaluation</span><span class="chip">RAG</span><span class="chip">OpenAI APIs</span><span class="chip">Playwright</span><span class="chip">pytest</span><span class="chip">Agentic workflows</span></div>
+  </div>
+</section>
+
+<section id="projects">
+  <h2 class="px">PROJECTS</h2>
+  <div class="rule"></div>
+  <div class="projects">
+    <article class="proj">
+      <div class="kind">Applied AI · RAG</div>
+      <h3>Investor Roundtable</h3>
+      <p>A multi-investor RAG chatbot: seven investor personas — Lynch, Buffett, Munger, Graham, Soros, Wyckoff, Livermore — answer from their own corpora, then debate each other in a moderated panel mode with citations.</p>
+      <div class="stack">React · TypeScript · FastAPI · FAISS · Groq</div>
+      <a href="https://github.com/MelanthaChen/peter-lynch-rag-chatbot" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </article>
+    <article class="proj">
+      <div class="kind">Full-Stack · Course Team</div>
+      <h3>PokeStudy</h3>
+      <p>A group-study app that turns finding a study partner into a game loop — matching, sessions and progress, built with a three-person team.</p>
+      <div class="stack">JavaFX · SQLite</div>
+      <a href="https://github.com/MelanthaChen/Group-Study-Application" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </article>
+    <article class="proj">
+      <div class="kind">Browser Extension</div>
+      <h3>AlgoCoach</h3>
+      <p>A Chrome extension that sits next to LeetCode and coaches your problem-solving in the panel — hints and structure instead of answers.</p>
+      <div class="stack">React · TypeScript · Tailwind · Manifest V3</div>
+      <a href="https://github.com/MelanthaChen/algo-coach" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </article>
+    <article class="proj now">
+      <div class="kind">Now building · Open Source</div>
+      <h3>quota-harvest</h3>
+      <p>AI quotas expire every day, unused. quota-harvest treats them as perishable inventory: a local-first scheduler that feeds small, verifiable background tasks to whichever quota expires first — before the reset takes them.</p>
+      <div class="stack">Python · CLI · launchd · zero dependencies</div>
+      <a href="https://github.com/MelanthaChen" target="_blank" rel="noopener">Follow on GitHub ↗</a>
+    </article>
+  </div>
+</section>
+
+<section id="story">
+  <h2 class="px">STORY</h2>
+  <div class="rule"></div>
+  <div class="story">
+    <div>
+      <p>I came to software engineering from a dual background in computer science and quantitative economics, which left me with a permanent habit: before building anything, ask what it is for and how we will know it worked.</p>
+      <p>At Northeastern I worked as a research assistant building a full-stack GEO / LLM platform — React, FastAPI and PostgreSQL, 47 REST APIs, Playwright-driven data collection. Before that, I built LLM evaluation infrastructure: benchmarking 10+ models across latency, throughput and cost on real GPU hardware.</p>
+      <p>What I enjoy most is not only writing code, but deciding what should be built — why a workflow is or is not working for users, and how technical constraints turn into better product decisions.</p>
+    </div>
+    <ul class="facts">
+      <li><b>EDUCATION</b>Northeastern University — M.S. Software Engineering Systems, Dec 2026</li>
+      <li><b>BEFORE</b>Dickinson College — B.S. Computer Science &amp; Quantitative Economics</li>
+      <li><b>RECENT</b>Research Assistant, Northeastern University</li>
+      <li><b>BASE</b>Boston, MA — open to relocation anywhere in the US</li>
+      <li><b>SUPERVISOR</b>Jacko, brown tabby, judgmental but fair</li>
+    </ul>
+  </div>
+</section>
+
+<footer id="contact">
+  <span class="px">SAY HELLO</span>
+  <span style="color:var(--mid)">The cat reads everything first. He approves most things.</span>
+  <div class="links">
+    <a class="btn" href="https://github.com/MelanthaChen" target="_blank" rel="noopener">GitHub ↗</a>
+    <a class="btn ghost" href="https://www.linkedin.com/in/yuxuan-chen-739160245/" target="_blank" rel="noopener">LinkedIn ↗</a>
+    <a class="btn ghost" href="actions/">Jacko in motion ↗</a>
+  </div>
+</footer>
+
+<script>
+  const lines = [
+    "Purr! 3 projects shipped, 1 cat supervising.",
+    "Now building: quota-harvest. No quota goes to waste.",
+    "She writes the code. I sit on the keyboard roadmap.",
+    "Open to work. The human, not me. I have a box."
+  ];
+  const el = document.getElementById('type');
+  let li = 0, ci = 0, del = false;
+  function tick() {
+    const line = lines[li];
+    el.textContent = line.slice(0, ci);
+    if (!del) { ci++; if (ci > line.length) { del = true; return setTimeout(tick, 2100); } }
+    else { ci--; if (ci === 0) { del = false; li = (li + 1) % lines.length; } }
+    setTimeout(tick, del ? 18 : 46);
+  }
+  tick();
+  </script>
+<script>
+
+</script>
+</body>
+</html>
