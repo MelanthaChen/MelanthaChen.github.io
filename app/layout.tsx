@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "./case-study.css";
 import { site } from "@/lib/data";
+import JackoCursor from "@/components/jacko-cursor";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://melanthachen.github.io"),
@@ -59,7 +60,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        {children}
+        <JackoCursor />
+      </body>
     </html>
   );
 }
