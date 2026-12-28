@@ -11,8 +11,9 @@
   if (!eligible.matches || !document.body) return;
   window.__fluidJacko = true;
   const W=184,H=168,MAX=40,UNIT=51,GROUND=44;
-  // Neutral coat for motion review; the next pass changes this palette only.
-  const APPEARANCE={fur:[.105,.11,.135],mark:[.95,.92,.88],eye:[.99,.77,.26],pattern:0};
+  // Jacko: cool silver tabby, charcoal saddles and a white blaze, bib and socks.
+  // Markings follow the existing body coordinates; pose and timing are unchanged.
+  const APPEARANCE={fur:[.48,.49,.51],mark:[.96,.95,.93],eye:[.67,.69,.45],pattern:1};
   const root=document.createElement("div"); root.id="fluid-jacko";root.setAttribute("aria-hidden","true");
   const canvas=document.createElement("canvas"); canvas.id="fluid-jacko-skin";canvas.width=W;canvas.height=H;
   const dot=document.createElement("div");dot.id="fluid-jacko-point";
@@ -49,7 +50,7 @@
     precision highp float;
     const int MAX_PARTS=${MAX};
     uniform vec4 uStart[MAX_PARTS],uEnd[MAX_PARTS];
-    uniform vec4 uInfo[MAX_PARTS]; // blend, material family, unused, unused
+    uniform vec4 uInfo[MAX_PARTS]; // blend, material family, start/end coat coordinates
     uniform int uCount;
     uniform vec2 uSize;
     uniform float uScale;
@@ -75,7 +76,7 @@
     // The edge is one continuous field, not separate outlined body parts.
     void main(){
       vec2 p=(gl_FragCoord.xy-vec2(uSize.x*.5,uSize.y*${GROUND/H}))/uScale;
-      float edge=100.,front=-100.,near=100.,part=0.,along=0.;
+      float edge=100.,front=-100.,near=100.,part=0.,along=0.,coatT=0.;
       vec3 normal=vec3(0.,0.,1.);
       for(int i=0;i<MAX_PARTS;i++){
         if(i>=uCount)break;
@@ -87,7 +88,7 @@
         float z=mix(a.z,b.z,s)+sqrt(max(radius*radius-dot(r,r),0.));
         float visible=z-2.5*max(d,0.);
         if(d<.10 && visible>front){
-          front=visible;part=uInfo[i].y;along=s;
+          front=visible;part=uInfo[i].y;along=s;coatT=mix(uInfo[i].z,uInfo[i].w,s);
           normal=normalize(vec3(r,max(.02,sqrt(max(radius*radius-dot(r,r),0.)))));
         }
         if(d<near)near=d;
@@ -98,14 +99,43 @@
       float outline=1.-smoothstep(-aa,aa,edge-px*2.6);
       vec2 sh=(p-uShadow.xy)/max(uShadow.zw,vec2(.01));
       float shadow=.19*exp(-dot(sh,sh)*2.4);
-      vec3 ink=uFur*(.90+.23*max(dot(normal,normalize(vec3(-.45,.65,1.))),0.));
-      // A separate color layer, tied to the deformed surface.
+      float light=.84+.20*max(dot(normal,normalize(vec3(-.45,.65,1.))),0.);
+      vec3 coat=uFur;
+      vec3 charcoal=vec3(.23,.24,.265);
+      float upward=dot(normal,uUp), lateral=dot(normal,uLeft);
+      float forward=dot(normal,uForward);
+      // The bands follow body/limb/tail coordinates, not screen x/y.  This
+      // keeps the markings recognizable when the soft silhouette turns.
       if(uPattern>.5){
-        float white=0.;
-        if(part>2.5 && part<3.5)white=smoothstep(.72,1.,along);
-        if(part<1.5)white=smoothstep(.12,.42,-normal.y);
-        ink=mix(ink,uMark,white);
+        if(part<1.5){
+          // A darker dorsal saddle with curved mackerel bands, plus white
+          // underbelly and a widening white bib toward the front of the chest.
+          float wave=cos(6.28318*(3.15*coatT+.19*(1.-upward)+.075*sin(lateral*5.)));
+          float bands=smoothstep(.47,.76,wave)*smoothstep(-.65,-.05,upward);
+          float saddle=smoothstep(.55,.93,upward)*.58;
+          coat=mix(coat,charcoal,max(bands*.90,saddle));
+          float bib=smoothstep(.43,.78,coatT)*smoothstep(-.40,.15,forward+.30*(1.-abs(lateral)));
+          float belly=1.-smoothstep(-.32,.02,upward+.055*cos(coatT*14.));
+          coat=mix(coat,uMark,max(bib,belly));
+        }else if(part>2.5 && part<3.5){
+          bool foreleg=coatT<0.;
+          float legT=foreleg?coatT+1.01:coatT;
+          float bands=smoothstep(.45,.78,cos(6.28318*(legT*2.7+.09*lateral)));
+          coat=mix(coat,charcoal,bands*.69);
+          float socks=foreleg?smoothstep(.12,.29,legT+.10*forward):smoothstep(.40,.51,legT+.07*forward);
+          coat=mix(coat,uMark,socks);
+        }else if(part>4.5){
+          // Single continuous coordinate across all 13 tapered tail segments.
+          float bands=smoothstep(.33,.63,cos(6.28318*(coatT*4.2+.18)));
+          coat=mix(coat,charcoal,bands*.96);
+          coat=mix(coat,uMark,smoothstep(.87,.93,coatT));
+        }else if(part>3.5){
+          coat=mix(coat,charcoal,smoothstep(.25,.93,coatT)*.68);
+          float earInside=smoothstep(.36,.76,forward)*(1.-smoothstep(.62,.95,coatT));
+          coat=mix(coat,vec3(.66,.55,.56),earInside*.56);
+        }
       }
+      vec3 ink=coat*light;
       // Facial details are surface coordinates of the moving head, never
       // screen-fixed images. Visibility changes naturally as the cat turns.
       vec2 hn=(p-uHead.xy)/uHeadR;
@@ -114,6 +144,22 @@
       float fac=dot(sphere,uForward);
       vec2 face=vec2(dot(sphere,uLeft),dot(sphere,uUp));
       if(dot(hn,hn)<1. && part>1.55 && part<2.45){
+        if(uPattern>.5){
+          // Jacko's narrow central forehead blaze widens into a white muzzle
+          // and chin. Gray cheeks and tapered forehead bands frame the eyes.
+          float side=abs(face.x);
+          float forehead=smoothstep(.10,.42,face.y);
+          float mBand=cos(6.28318*(2.8*side+1.13*face.y+.11*sin(side*9.)));
+          float cheekBand=cos(6.28318*(2.25*face.y-.73*side+.38));
+          float stripes=mix(smoothstep(.58,.81,cheekBand),smoothstep(.48,.76,mBand),forehead);
+          stripes*=smoothstep(.22,.48,side)*mix(.65,1.,smoothstep(-.68,.22,fac));
+          vec3 faceCoat=mix(uFur,charcoal,stripes*.93);
+          float blazeWidth=mix(.66,.115,smoothstep(-.40,.78,face.y));
+          float blaze=(1.-smoothstep(blazeWidth-.055,blazeWidth+.055,side+.026*sin(face.y*10.)))*smoothstep(.12,.48,fac);
+          float muzzle=(1.-smoothstep(-.18,-.06,face.y))*smoothstep(-.38,.26,fac);
+          faceCoat=mix(faceCoat,uMark,max(blaze,muzzle));
+          ink=faceCoat*light;
+        }
         float mask=smoothstep(.32,.61,fac);
         float eyelid = 0.;
         for(int side=-1;side<=1;side+=2){
@@ -146,6 +192,8 @@
         float mouth=(1.-smoothstep(.7,1.,length(mo/vec2(.08,max(.018,.103*uMood.y)))))*mask;
         ink=mix(ink,vec3(.05,.025,.04),mouth);
       }
+      // A subtle graphite rim keeps white fur legible on a white portfolio.
+      if(uPattern>.5)ink=mix(ink,ink*.67,smoothstep(-px*2.0,-px*.10,edge)*.66);
       // Shadows and the silhouette's anti-aliased enamel edge.
       vec4 col=vec4(vec3(.03,.025,.045)*shadow,shadow);
       vec4 sticker=vec4(vec3(.96,.95,.94)*outline,outline);
@@ -211,11 +259,11 @@
   }
   function transform(p,shift=0){return rotatePoint([p[0]*pose.scale[0],p[1]*pose.scale[1],p[2]*pose.scale[2]],shift);}
   function direction(p){const mid=rotatePoint([0,0,0]);const q=rotatePoint(p).map((n,i)=>n-mid[i]);return q;}
-  function bone(start,end,r0,r1,blend,kind){
+  function bone(start,end,r0,r1,blend,kind,coatStart=0,coatEnd=1){
     if(count===MAX)return;
     const a=transform(start),b=transform(end),o=count*4;
     minZ=Math.min(minZ,a[1]*C+a[2]*S-r0,b[1]*C+b[2]*S-r1);
-    A.set([a[0],a[1],a[2],r0],o);B.set([b[0],b[1],b[2],r1],o);I.set([blend,kind,0,0],o);count++;
+    A.set([a[0],a[1],a[2],r0],o);B.set([b[0],b[1],b[2],r1],o);I.set([blend,kind,coatStart,coatEnd],o);count++;
   }
   function bezier(a,b,c,d,t){const q=1-t;return a.map((n,i)=>q*q*q*n+3*q*q*t*b[i]+3*q*t*t*c[i]+t*t*t*d[i]);}
   // Four articulated limbs and a tapered tail, all joined by the soft field.
@@ -225,26 +273,27 @@
       let shoulder=add(center,[fore?.05:-.05,side*.175,-.035]);
       const k=mix(shoulder,paw,.55);
       k[0]+=(fore?-.055:.13);k[1]+=side*.024;
-      bone(shoulder,k,fore?.135:.16,.104,.10,3);
-      bone(k,paw,.106,.09,.067,3);
-      bone(paw,add(paw,[.085,0,-.006]),.105,.095,.055,3);
+      const coatOffset=fore?-1.01:0; // Long white front stockings, shorter hind socks.
+      bone(shoulder,k,fore?.135:.16,.104,.10,3,coatOffset,.52+coatOffset);
+      bone(k,paw,.106,.09,.067,3,.52+coatOffset,.86+coatOffset);
+      bone(paw,add(paw,[.085,0,-.006]),.105,.095,.055,3,.86+coatOffset,1+coatOffset);
     };
     // Body before or after other geometry doesn't affect the continuous silhouette.
-    bone(p.hip,p.chest,p.bodyR[0],p.bodyR[1],.12,1);
-    bone(p.chest,mix(p.chest,p.head,.70),.23,.235,.115,1);
+    bone(p.hip,p.chest,p.bodyR[0],p.bodyR[1],.12,1,0,.74);
+    bone(p.chest,mix(p.chest,p.head,.70),.23,.235,.115,1,.74,1);
     bone(p.head,p.head,.37,.37,.082,2);
     for(const side of [-1,1]){
       const root=add(p.head,[-.09,side*.19,.178]);
       const mid=add(p.head,[-.12-p.ears[0]*.08,side*.255,.315-p.ears[0]*.07]);
       const tip=add(p.head,[-.17-p.ears[0]*.14,side*.27,.475-p.ears[0]*.17]);
-      bone(root,mid,.137,.092,.10,4);
-      bone(mid,tip,.092,.025,.055,4);
+      bone(root,mid,.137,.092,.10,4,0,.62);
+      bone(mid,tip,.092,.025,.055,4,.62,1);
     }
     leg(p.hip,p.hl,1,false);leg(p.hip,p.hr,-1,false);leg(p.chest,p.fl,1,true);leg(p.chest,p.fr,-1,true);
     let tstart=add(p.hip,[-.24,0,.105]),last=tstart;
     for(let i=1;i<=13;i++){
       const t=i/13,end=bezier(tstart,p.t1,p.t2,p.t3,t);
-      bone(last,end,lerp(.13,.052,(i-1)/13),lerp(.13,.052,t),.052,i===1?1:5);last=end;
+      bone(last,end,lerp(.13,.052,(i-1)/13),lerp(.13,.052,t),.052,5,(i-1)/13,t);last=end;
     }
     floorShift=clamp(-minZ,-.12,.48)+Math.max(0,pose.air[0]);
     for(let i=0;i<count;i++){A[i*4+1]+=floorShift*C;B[i*4+1]+=floorShift*C;A[i*4+2]+=floorShift*S;B[i*4+2]+=floorShift*S;}
