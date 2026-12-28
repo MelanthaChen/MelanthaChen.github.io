@@ -13,7 +13,7 @@
   const W=184,H=168,MAX=40,UNIT=51,GROUND=44;
   // Jacko: cool silver tabby, charcoal saddles and a white blaze, bib and socks.
   // Markings follow the existing body coordinates; pose and timing are unchanged.
-  const APPEARANCE={fur:[.48,.49,.51],mark:[.96,.95,.93],eye:[.67,.69,.45],pattern:1};
+  const APPEARANCE={fur:[.43,.44,.47],mark:[.97,.96,.94],eye:[.55,.56,.39],pattern:1};
   const root=document.createElement("div"); root.id="fluid-jacko";root.setAttribute("aria-hidden","true");
   const canvas=document.createElement("canvas"); canvas.id="fluid-jacko-skin";canvas.width=W;canvas.height=H;
   const dot=document.createElement("div");dot.id="fluid-jacko-point";
@@ -72,26 +72,97 @@
       radial=p-mix(a,b,t);
       return length(radial)-mix(ra,rb,t);
     }
-    // Analytic layer selection acts like a tiny orthographic depth buffer.
-    // The edge is one continuous field, not separate outlined body parts.
+    // All regions share one soft material field.  Overlapping projected
+    // capsules contribute continuously instead of winning a hard depth test.
+    const vec3 charcoal=vec3(.235,.242,.266);
+    vec3 headCoat(vec3 sphere){
+      float f=dot(sphere,uForward);
+      vec2 q=vec2(dot(sphere,uLeft),dot(sphere,uUp));
+      float side=abs(q.x);
+      // Reference: gray crown/temples, triangular white blaze expanding
+      // between the eyes into an almost entirely white lower face.
+      float width=mix(.63,.045,smoothstep(.07,.94,q.y));
+      float blaze=(1.-smoothstep(width-.045,width+.045,side+.018*sin(q.y*7.)))*smoothstep(-.06,.32,f);
+      float jawLine=.045+.08*f+.075*q.x;
+      float lowerFace=(1.-smoothstep(jawLine-.08,jawLine+.06,q.y))*smoothstep(-.57,-.12,f);
+      // Short curved tabby markings belong to the crown/temples, not
+      // horizontal stripes running all the way across the white muzzle.
+      float crown=smoothstep(.04,.50,q.y);
+      float crownWave=cos(6.28318*(2.0*side+.40*q.y+.14*sin(side*4.)));
+      float templeWave=cos(6.28318*(1.65*q.y-.65*side+.26));
+      float stripe=mix(smoothstep(.44,.78,templeWave),smoothstep(.36,.79,crownWave),crown);
+      stripe*=smoothstep(.20,.55,side+.16*crown);
+      vec3 fur=mix(uFur,charcoal,stripe*.70);
+      // Asymmetric gray cheek visible on the right of the frontal reference.
+      float eyePatch=(1.-smoothstep(.62,1.10,length((q-vec2(-.50,.095))/vec2(.32,.22))))*smoothstep(.04,.31,f);
+      float white=max(blaze,lowerFace)*(1.-.83*eyePatch*smoothstep(.20,.41,side));
+      return mix(fur,uMark,white);
+    }
+    vec3 regionCoat(float part,float t,vec3 n,vec3 hCoat){
+      float up=dot(n,uUp),side=dot(n,uLeft),fwd=dot(n,uForward);
+      vec3 coat=uFur;
+      if(part<1.5){
+        // Soft gray/white flank, charcoal saddle and curved back stripes.
+        float wave=cos(6.28318*(3.05*t+.23*(1.-up)+.075*sin(side*4.)));
+        float bands=smoothstep(.32,.81,wave)*smoothstep(-.77,-.10,up);
+        float saddle=smoothstep(.32,.91,up)*.40;
+        coat=mix(coat,charcoal,max(bands*.91,saddle));
+        float bib=smoothstep(.44,.84,t)*smoothstep(-.46,.10,fwd+.44*(1.-abs(side)));
+        float belly=1.-smoothstep(-.29,.08,up+.07*cos(t*11.));
+        return mix(coat,uMark,max(bib,belly));
+      }
+      if(part<2.5)return hCoat;
+      if(part<3.5){
+        bool fore=t<0.;
+        float legT=fore?t+1.01:t;
+        float bands=smoothstep(.35,.82,cos(6.28318*(legT*2.1+.09*side)));
+        coat=mix(coat,charcoal,bands*.54);
+        float socks=fore?smoothstep(.035,.28,legT+.09*fwd):smoothstep(.27,.51,legT+.06*fwd);
+        return mix(coat,uMark,socks);
+      }
+      if(part<4.5){
+        // Ear bases inherit the crown; gently shaded ear interior.
+        coat=mix(uFur,charcoal,smoothstep(.10,.88,t)*.45);
+        float inner=smoothstep(.33,.80,fwd)*smoothstep(.03,.25,t)*(1.-smoothstep(.69,1.,t));
+        return mix(coat,vec3(.62,.54,.55),inner*.52);
+      }
+      float bands=smoothstep(.22,.74,cos(6.28318*(t*4.2+.18)));
+      return mix(mix(coat,charcoal,bands*.89),uMark,smoothstep(.86,.97,t));
+    }
     void main(){
       vec2 p=(gl_FragCoord.xy-vec2(uSize.x*.5,uSize.y*${GROUND/H}))/uScale;
-      float edge=100.,front=-100.,near=100.,part=0.,along=0.,coatT=0.;
-      vec3 normal=vec3(0.,0.,1.);
+      vec2 hn=(p-uHead.xy)/uHeadR;
+      float nz=sqrt(max(0.,1.-dot(hn,hn)));
+      vec3 sphere=normalize(vec3(hn,max(.001,nz)));
+      float fac=dot(sphere,uForward);
+      vec2 face=vec2(dot(sphere,uLeft),dot(sphere,uUp));
+      vec3 headPaint=headCoat(sphere);
+      float edge=100.,best=-100.,mass=0.,headMass=0.;
+      vec3 colorSum=vec3(0.),normalSum=vec3(0.);
       for(int i=0;i<MAX_PARTS;i++){
         if(i>=uCount)break;
         vec4 a=uStart[i],b=uEnd[i];
         float s;vec2 r;
         float d=segmentField(p,a.xy,b.xy,a.w,b.w,s,r);
         edge=mergeField(edge,d,uInfo[i].x);
-        float radius=mix(a.w,b.w,s);
-        float z=mix(a.z,b.z,s)+sqrt(max(radius*radius-dot(r,r),0.));
-        float visible=z-2.5*max(d,0.);
-        if(d<.10 && visible>front){
-          front=visible;part=uInfo[i].y;along=s;coatT=mix(uInfo[i].z,uInfo[i].w,s);
-          normal=normalize(vec3(r,max(.02,sqrt(max(radius*radius-dot(r,r),0.)))));
+        if(d<.11){
+          float radius=mix(a.w,b.w,s);
+          float depth=sqrt(max(radius*radius-dot(r,r),0.));
+          vec3 normal=normalize(vec3(r,max(.025,depth)));
+          float part=uInfo[i].y,t=mix(uInfo[i].z,uInfo[i].w,s);
+          float coverage=1.-smoothstep(-.018,.11,d);
+          // Stable softmax of approximate visible depth.  Smooth material
+          // transitions at the neck, shoulder, hips, joints and tail root.
+          float score=12.*(mix(a.z,b.z,s)+depth-1.9*max(d,0.));
+          float nextBest=max(best,score);
+          float scale=exp(best-nextBest);
+          float w=coverage*exp(score-nextBest);
+          vec3 coat=uPattern>.5?regionCoat(part,t,normal,headPaint):uFur;
+          colorSum=colorSum*scale+coat*w;
+          normalSum=normalSum*scale+normal*w;
+          headMass=headMass*scale+((part>1.55&&part<2.45)?w:0.);
+          mass=mass*scale+w;best=nextBest;
         }
-        if(d<near)near=d;
       }
       float px=1./uScale;
       float aa=px*.8;
@@ -99,68 +170,14 @@
       float outline=1.-smoothstep(-aa,aa,edge-px*2.6);
       vec2 sh=(p-uShadow.xy)/max(uShadow.zw,vec2(.01));
       float shadow=.19*exp(-dot(sh,sh)*2.4);
-      float light=.84+.20*max(dot(normal,normalize(vec3(-.45,.65,1.))),0.);
-      vec3 coat=uFur;
-      vec3 charcoal=vec3(.23,.24,.265);
-      float upward=dot(normal,uUp), lateral=dot(normal,uLeft);
-      float forward=dot(normal,uForward);
-      // The bands follow body/limb/tail coordinates, not screen x/y.  This
-      // keeps the markings recognizable when the soft silhouette turns.
-      if(uPattern>.5){
-        if(part<1.5){
-          // A darker dorsal saddle with curved mackerel bands, plus white
-          // underbelly and a widening white bib toward the front of the chest.
-          float wave=cos(6.28318*(3.15*coatT+.19*(1.-upward)+.075*sin(lateral*5.)));
-          float bands=smoothstep(.47,.76,wave)*smoothstep(-.65,-.05,upward);
-          float saddle=smoothstep(.55,.93,upward)*.58;
-          coat=mix(coat,charcoal,max(bands*.90,saddle));
-          float bib=smoothstep(.43,.78,coatT)*smoothstep(-.40,.15,forward+.30*(1.-abs(lateral)));
-          float belly=1.-smoothstep(-.32,.02,upward+.055*cos(coatT*14.));
-          coat=mix(coat,uMark,max(bib,belly));
-        }else if(part>2.5 && part<3.5){
-          bool foreleg=coatT<0.;
-          float legT=foreleg?coatT+1.01:coatT;
-          float bands=smoothstep(.45,.78,cos(6.28318*(legT*2.7+.09*lateral)));
-          coat=mix(coat,charcoal,bands*.69);
-          float socks=foreleg?smoothstep(.12,.29,legT+.10*forward):smoothstep(.40,.51,legT+.07*forward);
-          coat=mix(coat,uMark,socks);
-        }else if(part>4.5){
-          // Single continuous coordinate across all 13 tapered tail segments.
-          float bands=smoothstep(.33,.63,cos(6.28318*(coatT*4.2+.18)));
-          coat=mix(coat,charcoal,bands*.96);
-          coat=mix(coat,uMark,smoothstep(.87,.93,coatT));
-        }else if(part>3.5){
-          coat=mix(coat,charcoal,smoothstep(.25,.93,coatT)*.68);
-          float earInside=smoothstep(.36,.76,forward)*(1.-smoothstep(.62,.95,coatT));
-          coat=mix(coat,vec3(.66,.55,.56),earInside*.56);
-        }
-      }
+      vec3 coat=mass>.00001?colorSum/mass:uFur;
+      vec3 normal=normalize(normalSum+vec3(0.,0.,.0001));
+      // One broad lighting gradient, no per-part outlines or hard shading.
+      float light=.92+.10*max(dot(normal,normalize(vec3(-.45,.65,1.))),0.);
       vec3 ink=coat*light;
-      // Facial details are surface coordinates of the moving head, never
-      // screen-fixed images. Visibility changes naturally as the cat turns.
-      vec2 hn=(p-uHead.xy)/uHeadR;
-      float nz=sqrt(max(0.,1.-dot(hn,hn)));
-      vec3 sphere=vec3(hn,nz);
-      float fac=dot(sphere,uForward);
-      vec2 face=vec2(dot(sphere,uLeft),dot(sphere,uUp));
-      if(dot(hn,hn)<1. && part>1.55 && part<2.45){
-        if(uPattern>.5){
-          // Jacko's narrow central forehead blaze widens into a white muzzle
-          // and chin. Gray cheeks and tapered forehead bands frame the eyes.
-          float side=abs(face.x);
-          float forehead=smoothstep(.10,.42,face.y);
-          float mBand=cos(6.28318*(2.8*side+1.13*face.y+.11*sin(side*9.)));
-          float cheekBand=cos(6.28318*(2.25*face.y-.73*side+.38));
-          float stripes=mix(smoothstep(.58,.81,cheekBand),smoothstep(.48,.76,mBand),forehead);
-          stripes*=smoothstep(.22,.48,side)*mix(.65,1.,smoothstep(-.68,.22,fac));
-          vec3 faceCoat=mix(uFur,charcoal,stripes*.93);
-          float blazeWidth=mix(.66,.115,smoothstep(-.40,.78,face.y));
-          float blaze=(1.-smoothstep(blazeWidth-.055,blazeWidth+.055,side+.026*sin(face.y*10.)))*smoothstep(.12,.48,fac);
-          float muzzle=(1.-smoothstep(-.18,-.06,face.y))*smoothstep(-.38,.26,fac);
-          faceCoat=mix(faceCoat,uMark,max(blaze,muzzle));
-          ink=faceCoat*light;
-        }
-        float mask=smoothstep(.32,.61,fac);
+      float faceCoverage=smoothstep(.22,.72,headMass/max(mass,.00001));
+      if(dot(hn,hn)<1. && faceCoverage>.005){
+        float mask=smoothstep(.32,.61,fac)*faceCoverage;
         float eyelid = 0.;
         for(int side=-1;side<=1;side+=2){
           vec2 e=face-vec2(float(side)*.385,.125);
@@ -193,7 +210,7 @@
         ink=mix(ink,vec3(.05,.025,.04),mouth);
       }
       // A subtle graphite rim keeps white fur legible on a white portfolio.
-      if(uPattern>.5)ink=mix(ink,ink*.67,smoothstep(-px*2.0,-px*.10,edge)*.66);
+      if(uPattern>.5)ink=mix(ink,ink*.75,smoothstep(-px*1.8,-px*.12,edge)*.60);
       // Shadows and the silhouette's anti-aliased enamel edge.
       vec4 col=vec4(vec3(.03,.025,.045)*shadow,shadow);
       vec4 sticker=vec4(vec3(.96,.95,.94)*outline,outline);
