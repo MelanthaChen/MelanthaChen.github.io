@@ -10,7 +10,7 @@
   const eligible = matchMedia("(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)");
   if (!eligible.matches || !document.body) return;
   window.__fluidJacko = true;
-  const W=184,H=168,MAX=40,UNIT=51,GROUND=44;
+  const W=204,H=168,MAX=40,UNIT=51,GROUND=44,HEAD_R=.425;
   // Jacko: monochrome tabby and white; personal asymmetric markings.
   // Markings follow the existing body coordinates; pose and timing are unchanged.
   const APPEARANCE={fur:[.45,.455,.47],mark:[.975,.975,.97],eye:[.48,.51,.47],pattern:1};
@@ -83,7 +83,7 @@
       // cat faces the viewer. The screen-right temple/eye/cheek is charcoal;
       // the screen-left cheek is white with a crown-to-outer-eye marking.
       float left=smoothstep(-.13,.13,q.x);
-      float width=mix(.67,.16,smoothstep(.02,.96,q.y))+mix(-.125,.095,left);
+      float width=mix(.69,.19,smoothstep(.02,.96,q.y))+mix(-.125,.095,left);
       float blaze=(1.-smoothstep(width-.04,width+.04,side+.025*sin(q.y*6.)))*smoothstep(-.08,.29,f);
       float jawLine=mix(-.25,.24,left)+.05*f;
       float lowerFace=(1.-smoothstep(jawLine-.06,jawLine+.055,q.y))*smoothstep(-.62,-.08,f);
@@ -98,7 +98,7 @@
       float darkCheek=(1.-smoothstep(.68,1.11,length((q-vec2(-.59,.065))/vec2(.40,.35))))*smoothstep(-.20,.22,f);
       // The smaller mark is connected to the crown, descending to
       // the OUTER corner of the front-view left eye, not under its pupil.
-      float eyeTailLine=.075-.23*(q.x-.58);
+      float eyeTailLine=.12-.27*(q.x-.58);
       float leftCorner=smoothstep(.465,.575,q.x)*smoothstep(eyeTailLine-.045,eyeTailLine+.045,q.y)*smoothstep(-.19,.12,f);
       float white=max(blaze,lowerFace)*(1.-.98*darkCheek*smoothstep(.21,.38,side))*(1.-.97*leftCorner);
       return mix(fur,uMark,white);
@@ -147,9 +147,16 @@
       float bands=smoothstep(.22,.74,cos(6.28318*(t*4.2+.18)));
       return mix(mix(coat,charcoal,bands*.91),charcoal,smoothstep(.83,.97,t));
     }
+    // Broad kitten cheeks and softly flattened crown, with one coherent
+    // projected head surface used for shading, markings, and eye placement.
+    vec2 headUV(vec2 delta,float radius){
+      float y=delta.y/(radius*.94);
+      float cheek=1.09+.105*exp(-pow((y+.28)/.43,2.));
+      return vec2(delta.x/(radius*cheek),y);
+    }
     void main(){
       vec2 p=(gl_FragCoord.xy-vec2(uSize.x*.5,uSize.y*${GROUND/H}))/uScale;
-      vec2 hn=(p-uHead.xy)/uHeadR;
+      vec2 hn=headUV(p-uHead.xy,uHeadR);
       float nz=sqrt(max(0.,1.-dot(hn,hn)));
       vec3 sphere=normalize(vec3(hn,max(.001,nz)));
       float fac=dot(sphere,uForward);
@@ -162,12 +169,17 @@
         vec4 a=uStart[i],b=uEnd[i];
         float s;vec2 r;
         float d=segmentField(p,a.xy,b.xy,a.w,b.w,s,r);
+        float part=uInfo[i].y;
+        if(part>1.55&&part<2.45){
+          r=headUV(p-a.xy,a.w)*a.w;
+          d=length(r)-a.w;
+        }
         edge=mergeField(edge,d,uInfo[i].x);
         if(d<.11){
           float radius=mix(a.w,b.w,s);
           float depth=sqrt(max(radius*radius-dot(r,r),0.));
           vec3 normal=normalize(vec3(r,max(.025,depth)));
-          float part=uInfo[i].y,t=mix(uInfo[i].z,uInfo[i].w,s);
+          float t=mix(uInfo[i].z,uInfo[i].w,s);
           float coverage=1.-smoothstep(-.018,.11,d);
           // Stable softmax of approximate visible depth.  Smooth material
           // transitions at the neck, shoulder, hips, joints and tail root.
@@ -195,36 +207,46 @@
       vec3 ink=coat*light;
       float faceCoverage=smoothstep(.22,.72,headMass/max(mass,.00001));
       if(dot(hn,hn)<1. && faceCoverage>.005){
-        float mask=smoothstep(.32,.61,fac)*faceCoverage;
+        float mask=smoothstep(.27,.56,fac)*faceCoverage;
         float eyelid = 0.;
         for(int side=-1;side<=1;side+=2){
-          vec2 e=face-vec2(float(side)*.355,.133);
-          float aperture=max(.031,.225*uMood.x);
-          float eyeEllipse=length(e/vec2(.242,aperture));
+          vec2 e=face-vec2(float(side)*.355,.17);
+          e.y-=float(side)*e.x*.15;
+          float aperture=max(.033,.315*uMood.x);
+          float eyeEllipse=length(e/vec2(.258,aperture));
           float eyeCover=(1.-smoothstep(.89,1.12,eyeEllipse))*mask;
           if(uMood.x>.23){
             ink=mix(ink,vec3(.033,.034,.038),eyeCover);
-            float iris=(1.-smoothstep(.76,.97,eyeEllipse))*mask;
-            ink=mix(ink,uEye,iris);
-            float pupilR=(1.-smoothstep(.72,1.,length(e/vec2(.132,max(.03,aperture*.78)))))*mask;
+            float iris=(1.-smoothstep(.80,.99,eyeEllipse))*mask;
+            float irisLight=.12+smoothstep(-.12,.20,-e.y)*.64;
+            ink=mix(ink,mix(vec3(.19,.20,.21),uEye,irisLight),iris);
+            float pupilR=(1.-smoothstep(.87,1.05,length((e-vec2(.008,.018))/vec2(.178,max(.032,aperture*.77)))))*mask;
             ink=mix(ink,vec3(.015,.015,.018),pupilR);
             if(uMood.z>.5){
               float wave=abs(sin(atan(e.y,e.x)*2.0+length(e)*40.));
               ink=mix(ink,uEye,(1.-smoothstep(.12,.35,wave))*.85*eyeCover);
             }else{
-              float glint=(1.-smoothstep(.031,.050,length(e-vec2(-.051,.058))))*mask*uMood.x;
-              ink=mix(ink,vec3(1.),glint);
+              float glint=(1.-smoothstep(.037,.065,length(e-vec2(-.065,.095))))*mask*uMood.x;
+              float glint2=(1.-smoothstep(.013,.026,length(e-vec2(.072,-.075))))*mask*uMood.x;
+              ink=mix(ink,vec3(.97,.98,1.),max(glint,glint2*.60));
             }
           }else{
-            float smile=abs(e.y+.035-.12*pow(e.x/.202,2.));
-            float closed=(1.-smoothstep(.017,.047,smile))*(1.-smoothstep(.15,.20,abs(e.x)))*mask;
+            float smile=abs(e.y+.035-.105*pow(e.x/.225,2.));
+            float closed=(1.-smoothstep(.017,.047,smile))*(1.-smoothstep(.17,.225,abs(e.x)))*mask;
             ink=mix(ink,vec3(.15,.15,.16),closed*.85);
           }
         }
-        float nose=(1.-smoothstep(.025,.05,length((face-vec2(0.,-.16))*vec2(1.,1.35))))*mask;
-        ink=mix(ink,vec3(.69,.55,.55),nose*.92);
-        vec2 mo=face-vec2(0.,-.265);
-        float mouth=(1.-smoothstep(.7,1.,length(mo/vec2(.08,max(.018,.103*uMood.y)))))*mask;
+        vec2 noseP=face-vec2(0.,-.19);
+        float noseWidth=mix(.028,.087,smoothstep(-.05,.035,noseP.y));
+        float nose=(1.-smoothstep(.76,1.13,length(noseP/vec2(noseWidth,.047))))*mask;
+        ink=mix(ink,vec3(.60,.57,.57),nose*.88);
+        // Soft little Y-shaped mouth, like the reference illustration.
+        float stem=(1.-smoothstep(.010,.028,abs(face.x)))*smoothstep(-.29,-.265,face.y)*(1.-smoothstep(-.23,-.215,face.y));
+        float lipY=-.294+.26*abs(face.x)-1.15*face.x*face.x;
+        float lip=(1.-smoothstep(.018,.035,abs(face.y-lipY)))*(1.-smoothstep(.072,.13,abs(face.x)));
+        ink=mix(ink,vec3(.32,.32,.34),max(stem,lip)*mask*.62);
+        vec2 mo=face-vec2(0.,-.30);
+        float mouth=(1.-smoothstep(.7,1.,length(mo/vec2(.092,max(.02,.103*uMood.y)))))*mask*smoothstep(.06,.25,uMood.y);
         ink=mix(ink,vec3(.05,.025,.04),mouth);
       }
       // A subtle graphite rim keeps white fur legible on a white portfolio.
@@ -317,13 +339,13 @@
     // Body before or after other geometry doesn't affect the continuous silhouette.
     bone(p.hip,p.chest,p.bodyR[0],p.bodyR[1],.12,1,0,.74);
     bone(p.chest,mix(p.chest,p.head,.70),.23,.235,.115,1,.74,1);
-    bone(p.head,p.head,.37,.37,.082,2);
+    bone(p.head,p.head,HEAD_R,HEAD_R,.095,2);
     for(const side of [-1,1]){
-      const root=add(p.head,[-.09,side*.19,.178]);
-      const mid=add(p.head,[-.12-p.ears[0]*.08,side*.255,.315-p.ears[0]*.07]);
-      const tip=add(p.head,[-.17-p.ears[0]*.14,side*.27,.475-p.ears[0]*.17]);
-      bone(root,mid,.137,.092,.10,4,0,.62);
-      bone(mid,tip,.092,.025,.055,4,.62,1);
+      const root=add(p.head,[-.09,side*.245,.205]);
+      const mid=add(p.head,[-.12-p.ears[0]*.08,side*.35,.385-p.ears[0]*.07]);
+      const tip=add(p.head,[-.17-p.ears[0]*.14,side*.43,.575-p.ears[0]*.17]);
+      bone(root,mid,.167,.126,.12,4,0,.62);
+      bone(mid,tip,.126,.038,.065,4,.62,1);
     }
     leg(p.hip,p.hl,1,false);leg(p.hip,p.hr,-1,false);leg(p.chest,p.fl,1,true);leg(p.chest,p.fr,-1,true);
     let tstart=add(p.hip,[-.24,0,.105]),last=tstart;
@@ -343,7 +365,7 @@
     build();
     gl.uniform4fv(uniforms.uStart,A);gl.uniform4fv(uniforms.uEnd,B);gl.uniform4fv(uniforms.uInfo,I);
     gl.uniform1i(uniforms.uCount,count);gl.uniform2f(uniforms.uSize,canvas.width,canvas.height);gl.uniform1f(uniforms.uScale,UNIT*dpr);
-    gl.uniform3fv(uniforms.uHead,transform(pose.head,floorShift));gl.uniform1f(uniforms.uHeadR,.37);
+    gl.uniform3fv(uniforms.uHead,transform(pose.head,floorShift));gl.uniform1f(uniforms.uHeadR,HEAD_R);
     gl.uniform3fv(uniforms.uForward,direction([1,0,0]));gl.uniform3fv(uniforms.uLeft,direction([0,1,0]));gl.uniform3fv(uniforms.uUp,direction([0,0,1]));
     gl.uniform4fv(uniforms.uMood,pose.expression);
     // Appearance is a replaceable palette, independent of motion.
