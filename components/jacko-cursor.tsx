@@ -1,10 +1,33 @@
 "use client";
 
 import Script from "next/script";
+import { useEffect, useState } from "react";
 
-// Jacko (Melantha's cat) replaces the mouse pointer across the whole site.
-// The engine is a self-contained script in public/jacko-cursor/; it only
-// activates for fine pointers and leaves touch devices untouched.
+// Keep the portfolio's existing cursor as the default. The new, independent
+// fluid renderer is available across the portfolio with ?cursor=fluid.
+// ?cursor=classic restores the original within the same browser tab.
 export default function JackoCursor() {
-  return <Script src="/jacko-cursor/jacko-cursor.js" strategy="afterInteractive" />;
+  const [engine, setEngine] = useState<"classic" | "fluid" | null>(null);
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("cursor");
+    let selected: "classic" | "fluid" = "classic";
+    try {
+      if (requested === "fluid" || requested === "classic") {
+        sessionStorage.setItem("jacko-cursor-engine", requested);
+        selected = requested;
+      } else if (sessionStorage.getItem("jacko-cursor-engine") === "fluid") {
+        selected = "fluid";
+      }
+    } catch {
+      if (requested === "fluid") selected = "fluid";
+    }
+    setEngine(selected);
+  }, []);
+  if (engine === null) return null;
+  return (
+    <Script
+      src={engine === "fluid" ? "/jacko-cursor/fluid-cursor.js" : "/jacko-cursor/jacko-cursor.js"}
+      strategy="afterInteractive"
+    />
+  );
 }
