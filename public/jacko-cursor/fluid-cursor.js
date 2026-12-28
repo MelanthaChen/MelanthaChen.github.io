@@ -10,10 +10,9 @@
   const eligible = matchMedia("(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)");
   if (!eligible.matches || !document.body) return;
   window.__fluidJacko = true;
-  const W=204,H=168,MAX=40,UNIT=51,GROUND=44,HEAD_R=.425;
-  // Jacko: monochrome tabby and white; personal asymmetric markings.
-  // Markings follow the existing body coordinates; pose and timing are unchanged.
-  const APPEARANCE={fur:[.45,.455,.47],mark:[.975,.975,.97],eye:[.48,.51,.47],pattern:1};
+  const W=184,H=168,MAX=40,UNIT=51,GROUND=44;
+  // Neutral coat for motion review; the next pass changes this palette only.
+  const APPEARANCE={fur:[.105,.11,.135],mark:[.95,.92,.88],eye:[.99,.77,.26],pattern:0};
   const root=document.createElement("div"); root.id="fluid-jacko";root.setAttribute("aria-hidden","true");
   const canvas=document.createElement("canvas"); canvas.id="fluid-jacko-skin";canvas.width=W;canvas.height=H;
   const dot=document.createElement("div");dot.id="fluid-jacko-point";
@@ -50,7 +49,7 @@
     precision highp float;
     const int MAX_PARTS=${MAX};
     uniform vec4 uStart[MAX_PARTS],uEnd[MAX_PARTS];
-    uniform vec4 uInfo[MAX_PARTS]; // blend, material family, start/end coat coordinates
+    uniform vec4 uInfo[MAX_PARTS]; // blend, material family, unused, unused
     uniform int uCount;
     uniform vec2 uSize;
     uniform float uScale;
@@ -72,127 +71,26 @@
       radial=p-mix(a,b,t);
       return length(radial)-mix(ra,rb,t);
     }
-    // All regions share one soft material field.  Overlapping projected
-    // capsules contribute continuously instead of winning a hard depth test.
-    const vec3 charcoal=vec3(.185,.190,.205);
-    vec3 headCoat(vec3 sphere){
-      float f=dot(sphere,uForward);
-      vec2 q=vec2(dot(sphere,uLeft),dot(sphere,uUp));
-      float side=abs(q.x);
-      // Asymmetric reference map. Positive q.x is screen-left when the
-      // cat faces the viewer. The screen-right temple/eye/cheek is charcoal;
-      // the screen-left cheek is white with a crown-to-outer-eye marking.
-      float left=smoothstep(-.13,.13,q.x);
-      float width=mix(.69,.19,smoothstep(.02,.96,q.y))+mix(-.125,.095,left);
-      float blaze=(1.-smoothstep(width-.04,width+.04,side+.025*sin(q.y*6.)))*smoothstep(-.08,.29,f);
-      float jawLine=mix(-.25,.24,left)+.05*f;
-      float lowerFace=(1.-smoothstep(jawLine-.06,jawLine+.055,q.y))*smoothstep(-.62,-.08,f);
-      float crown=smoothstep(.06,.48,q.y);
-      float crownWave=cos(6.28318*(2.0*side+.40*q.y+.14*sin(side*4.)));
-      float templeWave=cos(6.28318*(2.20*q.y-.56*side+.26));
-      float stripe=mix(smoothstep(.36,.78,templeWave),smoothstep(.25,.79,crownWave),crown);
-      stripe*=smoothstep(.15,.42,side+.16*crown);
-      vec3 fur=mix(uFur,charcoal,max(stripe*.82,.12*crown));
-      // Large connected tabby eye/cheek patch on the darker side, wrapping
-      // past the eye and ending above the white muzzle (never mirrored).
-      float darkCheek=(1.-smoothstep(.68,1.11,length((q-vec2(-.59,.065))/vec2(.40,.35))))*smoothstep(-.20,.22,f);
-      // The smaller mark is connected to the crown, descending to
-      // the OUTER corner of the front-view left eye, not under its pupil.
-      float eyeTailLine=.12-.27*(q.x-.58);
-      float leftCorner=smoothstep(.465,.575,q.x)*smoothstep(eyeTailLine-.045,eyeTailLine+.045,q.y)*smoothstep(-.19,.12,f);
-      float white=max(blaze,lowerFace)*(1.-.98*darkCheek*smoothstep(.21,.38,side))*(1.-.97*leftCorner);
-      return mix(fur,uMark,white);
-    }
-    vec3 regionCoat(float part,float t,vec3 n,vec3 hCoat){
-      float up=dot(n,uUp),side=dot(n,uLeft),fwd=dot(n,uForward);
-      vec3 coat=uFur;
-      if(part<1.5){
-        // Soft gray/white flank, charcoal saddle and curved back stripes.
-        float wave=cos(6.28318*(3.05*t+.23*(1.-up)+.075*sin(side*4.)));
-        float bands=smoothstep(.32,.81,wave)*smoothstep(-.77,-.10,up);
-        float saddle=smoothstep(.32,.91,up)*.40;
-        coat=mix(coat,charcoal,max(bands*.91,saddle));
-        float bib=smoothstep(.44,.84,t)*smoothstep(-.46,.10,fwd+.44*(1.-abs(side)));
-        float belly=1.-smoothstep(-.29,.08,up+.07*cos(t*11.));
-        return mix(coat,uMark,max(bib,belly));
-      }
-      if(part<2.5)return hCoat;
-      if(part<3.5){
-        bool fore=t<0.;
-        bool markedFore=t < -1.005; // front-view left foreleg only
-        float legT=markedFore?t+2.02:(fore?t+1.01:t);
-        float bands=smoothstep(.35,.82,cos(6.28318*(legT*2.1+.09*side)));
-        coat=mix(coat,charcoal,bands*.54);
-        float socks=fore?smoothstep(.035,.24,legT+.09*fwd):smoothstep(.27,.51,legT+.06*fwd);
-        vec3 result=mix(coat,uMark,socks);
-        if(markedFore){
-          // Oval tabby patch on upper/mid foreleg; moves with this one limb.
-          // Fade at patch perimeter and preserve white below the elbow.
-          vec3 patchDir=normalize(uForward*.88+uLeft*.40);
-          float arc=1.-dot(n,patchDir);
-          float dist=length(vec2((legT-.39)/.215,arc/.84));
-          float patchMask=1.-smoothstep(.73,1.12,dist);
-          float fleck=smoothstep(.25,.79,cos(6.28318*(legT*4.25+.13*side)));
-          vec3 patchCoat=mix(uFur,charcoal,.24+.65*fleck);
-          result=mix(result,patchCoat,patchMask);
-        }
-        return result;
-      }
-      if(part<4.5){
-        // Ear bases inherit the crown; gently shaded ear interior.
-        coat=mix(uFur,charcoal,smoothstep(.10,.88,t)*.45);
-        float inner=smoothstep(.33,.80,fwd)*smoothstep(.03,.25,t)*(1.-smoothstep(.69,1.,t));
-        return mix(coat,vec3(.66,.64,.65),inner*.71);
-      }
-      float bands=smoothstep(.22,.74,cos(6.28318*(t*4.2+.18)));
-      return mix(mix(coat,charcoal,bands*.91),charcoal,smoothstep(.83,.97,t));
-    }
-    // Broad kitten cheeks and softly flattened crown, with one coherent
-    // projected head surface used for shading, markings, and eye placement.
-    vec2 headUV(vec2 delta,float radius){
-      float y=delta.y/(radius*.94);
-      float cheek=1.09+.105*exp(-pow((y+.28)/.43,2.));
-      return vec2(delta.x/(radius*cheek),y);
-    }
+    // Analytic layer selection acts like a tiny orthographic depth buffer.
+    // The edge is one continuous field, not separate outlined body parts.
     void main(){
       vec2 p=(gl_FragCoord.xy-vec2(uSize.x*.5,uSize.y*${GROUND/H}))/uScale;
-      vec2 hn=headUV(p-uHead.xy,uHeadR);
-      float nz=sqrt(max(0.,1.-dot(hn,hn)));
-      vec3 sphere=normalize(vec3(hn,max(.001,nz)));
-      float fac=dot(sphere,uForward);
-      vec2 face=vec2(dot(sphere,uLeft),dot(sphere,uUp));
-      vec3 headPaint=headCoat(sphere);
-      float edge=100.,best=-100.,mass=0.,headMass=0.;
-      vec3 colorSum=vec3(0.),normalSum=vec3(0.);
+      float edge=100.,front=-100.,near=100.,part=0.,along=0.;
+      vec3 normal=vec3(0.,0.,1.);
       for(int i=0;i<MAX_PARTS;i++){
         if(i>=uCount)break;
         vec4 a=uStart[i],b=uEnd[i];
         float s;vec2 r;
         float d=segmentField(p,a.xy,b.xy,a.w,b.w,s,r);
-        float part=uInfo[i].y;
-        if(part>1.55&&part<2.45){
-          r=headUV(p-a.xy,a.w)*a.w;
-          d=length(r)-a.w;
-        }
         edge=mergeField(edge,d,uInfo[i].x);
-        if(d<.11){
-          float radius=mix(a.w,b.w,s);
-          float depth=sqrt(max(radius*radius-dot(r,r),0.));
-          vec3 normal=normalize(vec3(r,max(.025,depth)));
-          float t=mix(uInfo[i].z,uInfo[i].w,s);
-          float coverage=1.-smoothstep(-.018,.11,d);
-          // Stable softmax of approximate visible depth.  Smooth material
-          // transitions at the neck, shoulder, hips, joints and tail root.
-          float score=12.*(mix(a.z,b.z,s)+depth-1.9*max(d,0.));
-          float nextBest=max(best,score);
-          float scale=exp(best-nextBest);
-          float w=coverage*exp(score-nextBest);
-          vec3 coat=uPattern>.5?regionCoat(part,t,normal,headPaint):uFur;
-          colorSum=colorSum*scale+coat*w;
-          normalSum=normalSum*scale+normal*w;
-          headMass=headMass*scale+((part>1.55&&part<2.45)?w:0.);
-          mass=mass*scale+w;best=nextBest;
+        float radius=mix(a.w,b.w,s);
+        float z=mix(a.z,b.z,s)+sqrt(max(radius*radius-dot(r,r),0.));
+        float visible=z-2.5*max(d,0.);
+        if(d<.10 && visible>front){
+          front=visible;part=uInfo[i].y;along=s;
+          normal=normalize(vec3(r,max(.02,sqrt(max(radius*radius-dot(r,r),0.)))));
         }
+        if(d<near)near=d;
       }
       float px=1./uScale;
       float aa=px*.8;
@@ -200,57 +98,54 @@
       float outline=1.-smoothstep(-aa,aa,edge-px*2.6);
       vec2 sh=(p-uShadow.xy)/max(uShadow.zw,vec2(.01));
       float shadow=.19*exp(-dot(sh,sh)*2.4);
-      vec3 coat=mass>.00001?colorSum/mass:uFur;
-      vec3 normal=normalize(normalSum+vec3(0.,0.,.0001));
-      // One broad lighting gradient, no per-part outlines or hard shading.
-      float light=.92+.10*max(dot(normal,normalize(vec3(-.45,.65,1.))),0.);
-      vec3 ink=coat*light;
-      float faceCoverage=smoothstep(.22,.72,headMass/max(mass,.00001));
-      if(dot(hn,hn)<1. && faceCoverage>.005){
-        float mask=smoothstep(.27,.56,fac)*faceCoverage;
+      vec3 ink=uFur*(.90+.23*max(dot(normal,normalize(vec3(-.45,.65,1.))),0.));
+      // A separate color layer, tied to the deformed surface.
+      if(uPattern>.5){
+        float white=0.;
+        if(part>2.5 && part<3.5)white=smoothstep(.72,1.,along);
+        if(part<1.5)white=smoothstep(.12,.42,-normal.y);
+        ink=mix(ink,uMark,white);
+      }
+      // Facial details are surface coordinates of the moving head, never
+      // screen-fixed images. Visibility changes naturally as the cat turns.
+      vec2 hn=(p-uHead.xy)/uHeadR;
+      float nz=sqrt(max(0.,1.-dot(hn,hn)));
+      vec3 sphere=vec3(hn,nz);
+      float fac=dot(sphere,uForward);
+      vec2 face=vec2(dot(sphere,uLeft),dot(sphere,uUp));
+      if(dot(hn,hn)<1. && part>1.55 && part<2.45){
+        float mask=smoothstep(.32,.61,fac);
         float eyelid = 0.;
         for(int side=-1;side<=1;side+=2){
-          vec2 e=face-vec2(float(side)*.355,.17);
-          e.y-=float(side)*e.x*.15;
-          float aperture=max(.033,.315*uMood.x);
-          float eyeEllipse=length(e/vec2(.258,aperture));
+          vec2 e=face-vec2(float(side)*.385,.125);
+          float aperture=max(.026,.176*uMood.x);
+          float eyeEllipse=length(e/vec2(.183,aperture));
           float eyeCover=(1.-smoothstep(.89,1.12,eyeEllipse))*mask;
           if(uMood.x>.23){
-            ink=mix(ink,vec3(.033,.034,.038),eyeCover);
-            float iris=(1.-smoothstep(.80,.99,eyeEllipse))*mask;
-            float irisLight=.12+smoothstep(-.12,.20,-e.y)*.64;
-            ink=mix(ink,mix(vec3(.19,.20,.21),uEye,irisLight),iris);
-            float pupilR=(1.-smoothstep(.87,1.05,length((e-vec2(.008,.018))/vec2(.178,max(.032,aperture*.77)))))*mask;
+            ink=mix(ink,vec3(.045,.036,.028),eyeCover);
+            float iris=(1.-smoothstep(.79,1.0,eyeEllipse))*mask;
+            ink=mix(ink,uEye,iris);
+            float pupilR=(1.-smoothstep(.72,1.,length(e/vec2(.083,max(.025,aperture*.65)))))*mask;
             ink=mix(ink,vec3(.015,.015,.018),pupilR);
             if(uMood.z>.5){
               float wave=abs(sin(atan(e.y,e.x)*2.0+length(e)*40.));
               ink=mix(ink,uEye,(1.-smoothstep(.12,.35,wave))*.85*eyeCover);
             }else{
-              float glint=(1.-smoothstep(.037,.065,length(e-vec2(-.065,.095))))*mask*uMood.x;
-              float glint2=(1.-smoothstep(.013,.026,length(e-vec2(.072,-.075))))*mask*uMood.x;
-              ink=mix(ink,vec3(.97,.98,1.),max(glint,glint2*.60));
+              float glint=(1.-smoothstep(.025,.040,length(e-vec2(-.036,.04))))*mask*uMood.x;
+              ink=mix(ink,vec3(1.),glint);
             }
           }else{
-            float smile=abs(e.y+.035-.105*pow(e.x/.225,2.));
-            float closed=(1.-smoothstep(.017,.047,smile))*(1.-smoothstep(.17,.225,abs(e.x)))*mask;
-            ink=mix(ink,vec3(.15,.15,.16),closed*.85);
+            float smile=abs(e.y+.035-.12*pow(e.x/.153,2.));
+            float closed=(1.-smoothstep(.017,.047,smile))*(1.-smoothstep(.11,.15,abs(e.x)))*mask;
+            ink=mix(ink,uEye,closed*.85);
           }
         }
-        vec2 noseP=face-vec2(0.,-.19);
-        float noseWidth=mix(.028,.087,smoothstep(-.05,.035,noseP.y));
-        float nose=(1.-smoothstep(.76,1.13,length(noseP/vec2(noseWidth,.047))))*mask;
-        ink=mix(ink,vec3(.60,.57,.57),nose*.88);
-        // Soft little Y-shaped mouth, like the reference illustration.
-        float stem=(1.-smoothstep(.010,.028,abs(face.x)))*smoothstep(-.29,-.265,face.y)*(1.-smoothstep(-.23,-.215,face.y));
-        float lipY=-.294+.26*abs(face.x)-1.15*face.x*face.x;
-        float lip=(1.-smoothstep(.018,.035,abs(face.y-lipY)))*(1.-smoothstep(.072,.13,abs(face.x)));
-        ink=mix(ink,vec3(.32,.32,.34),max(stem,lip)*mask*.62);
-        vec2 mo=face-vec2(0.,-.30);
-        float mouth=(1.-smoothstep(.7,1.,length(mo/vec2(.092,max(.02,.103*uMood.y)))))*mask*smoothstep(.06,.25,uMood.y);
+        float nose=(1.-smoothstep(.025,.05,length((face-vec2(0.,-.16))*vec2(1.,1.35))))*mask;
+        ink=mix(ink,vec3(.71,.39,.43),nose*.84);
+        vec2 mo=face-vec2(0.,-.265);
+        float mouth=(1.-smoothstep(.7,1.,length(mo/vec2(.08,max(.018,.103*uMood.y)))))*mask;
         ink=mix(ink,vec3(.05,.025,.04),mouth);
       }
-      // A subtle graphite rim keeps white fur legible on a white portfolio.
-      if(uPattern>.5)ink=mix(ink,ink*.75,smoothstep(-px*1.8,-px*.12,edge)*.60);
       // Shadows and the silhouette's anti-aliased enamel edge.
       vec4 col=vec4(vec3(.03,.025,.045)*shadow,shadow);
       vec4 sticker=vec4(vec3(.96,.95,.94)*outline,outline);
@@ -316,11 +211,11 @@
   }
   function transform(p,shift=0){return rotatePoint([p[0]*pose.scale[0],p[1]*pose.scale[1],p[2]*pose.scale[2]],shift);}
   function direction(p){const mid=rotatePoint([0,0,0]);const q=rotatePoint(p).map((n,i)=>n-mid[i]);return q;}
-  function bone(start,end,r0,r1,blend,kind,coatStart=0,coatEnd=1){
+  function bone(start,end,r0,r1,blend,kind){
     if(count===MAX)return;
     const a=transform(start),b=transform(end),o=count*4;
     minZ=Math.min(minZ,a[1]*C+a[2]*S-r0,b[1]*C+b[2]*S-r1);
-    A.set([a[0],a[1],a[2],r0],o);B.set([b[0],b[1],b[2],r1],o);I.set([blend,kind,coatStart,coatEnd],o);count++;
+    A.set([a[0],a[1],a[2],r0],o);B.set([b[0],b[1],b[2],r1],o);I.set([blend,kind,0,0],o);count++;
   }
   function bezier(a,b,c,d,t){const q=1-t;return a.map((n,i)=>q*q*q*n+3*q*q*t*b[i]+3*q*t*t*c[i]+t*t*t*d[i]);}
   // Four articulated limbs and a tapered tail, all joined by the soft field.
@@ -330,28 +225,26 @@
       let shoulder=add(center,[fore?.05:-.05,side*.175,-.035]);
       const k=mix(shoulder,paw,.55);
       k[0]+=(fore?-.055:.13);k[1]+=side*.024;
-      // Encode front-view left separately; no changes to joint geometry.
-      const coatOffset=fore?(side>0?-2.02:-1.01):0;
-      bone(shoulder,k,fore?.135:.16,.104,.10,3,coatOffset,.52+coatOffset);
-      bone(k,paw,.106,.09,.067,3,.52+coatOffset,.86+coatOffset);
-      bone(paw,add(paw,[.085,0,-.006]),.105,.095,.055,3,.86+coatOffset,1+coatOffset);
+      bone(shoulder,k,fore?.135:.16,.104,.10,3);
+      bone(k,paw,.106,.09,.067,3);
+      bone(paw,add(paw,[.085,0,-.006]),.105,.095,.055,3);
     };
     // Body before or after other geometry doesn't affect the continuous silhouette.
-    bone(p.hip,p.chest,p.bodyR[0],p.bodyR[1],.12,1,0,.74);
-    bone(p.chest,mix(p.chest,p.head,.70),.23,.235,.115,1,.74,1);
-    bone(p.head,p.head,HEAD_R,HEAD_R,.095,2);
+    bone(p.hip,p.chest,p.bodyR[0],p.bodyR[1],.12,1);
+    bone(p.chest,mix(p.chest,p.head,.70),.23,.235,.115,1);
+    bone(p.head,p.head,.37,.37,.082,2);
     for(const side of [-1,1]){
-      const root=add(p.head,[-.09,side*.245,.205]);
-      const mid=add(p.head,[-.12-p.ears[0]*.08,side*.35,.385-p.ears[0]*.07]);
-      const tip=add(p.head,[-.17-p.ears[0]*.14,side*.43,.575-p.ears[0]*.17]);
-      bone(root,mid,.167,.126,.12,4,0,.62);
-      bone(mid,tip,.126,.038,.065,4,.62,1);
+      const root=add(p.head,[-.09,side*.19,.178]);
+      const mid=add(p.head,[-.12-p.ears[0]*.08,side*.255,.315-p.ears[0]*.07]);
+      const tip=add(p.head,[-.17-p.ears[0]*.14,side*.27,.475-p.ears[0]*.17]);
+      bone(root,mid,.137,.092,.10,4);
+      bone(mid,tip,.092,.025,.055,4);
     }
     leg(p.hip,p.hl,1,false);leg(p.hip,p.hr,-1,false);leg(p.chest,p.fl,1,true);leg(p.chest,p.fr,-1,true);
     let tstart=add(p.hip,[-.24,0,.105]),last=tstart;
     for(let i=1;i<=13;i++){
       const t=i/13,end=bezier(tstart,p.t1,p.t2,p.t3,t);
-      bone(last,end,lerp(.13,.052,(i-1)/13),lerp(.13,.052,t),.052,5,(i-1)/13,t);last=end;
+      bone(last,end,lerp(.13,.052,(i-1)/13),lerp(.13,.052,t),.052,i===1?1:5);last=end;
     }
     floorShift=clamp(-minZ,-.12,.48)+Math.max(0,pose.air[0]);
     for(let i=0;i<count;i++){A[i*4+1]+=floorShift*C;B[i*4+1]+=floorShift*C;A[i*4+2]+=floorShift*S;B[i*4+2]+=floorShift*S;}
@@ -365,7 +258,7 @@
     build();
     gl.uniform4fv(uniforms.uStart,A);gl.uniform4fv(uniforms.uEnd,B);gl.uniform4fv(uniforms.uInfo,I);
     gl.uniform1i(uniforms.uCount,count);gl.uniform2f(uniforms.uSize,canvas.width,canvas.height);gl.uniform1f(uniforms.uScale,UNIT*dpr);
-    gl.uniform3fv(uniforms.uHead,transform(pose.head,floorShift));gl.uniform1f(uniforms.uHeadR,HEAD_R);
+    gl.uniform3fv(uniforms.uHead,transform(pose.head,floorShift));gl.uniform1f(uniforms.uHeadR,.37);
     gl.uniform3fv(uniforms.uForward,direction([1,0,0]));gl.uniform3fv(uniforms.uLeft,direction([0,1,0]));gl.uniform3fv(uniforms.uUp,direction([0,0,1]));
     gl.uniform4fv(uniforms.uMood,pose.expression);
     // Appearance is a replaceable palette, independent of motion.
