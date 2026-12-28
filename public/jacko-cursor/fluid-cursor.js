@@ -10,7 +10,7 @@
   const eligible = matchMedia("(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)");
   if (!eligible.matches || !document.body) return;
   window.__fluidJacko = true;
-  const W=168,H=168,MAX=40,UNIT=51,GROUND=44;
+  const W=184,H=168,MAX=40,UNIT=51,GROUND=44;
   // Neutral coat for motion review; the next pass changes this palette only.
   const APPEARANCE={fur:[.105,.11,.135],mark:[.95,.92,.88],eye:[.99,.77,.26],pattern:0};
   const root=document.createElement("div"); root.id="fluid-jacko";root.setAttribute("aria-hidden","true");
@@ -174,15 +174,16 @@
     hip:[-.43,0,.43],chest:[.24,0,.46],head:[.51,0,.87],
     fl:[.40,.19,.08],fr:[.40,-.19,.08],hl:[-.56,.19,.08],hr:[-.56,-.19,.08],
     t1:[-.89,0,.70],t2:[-1.03,0,1.16],t3:[-.75,0,1.47],
-    bodyR:[.29,.27],scale:[1,1,1],ears:[.0,.0],expression:[1,0,0,0],tilt:[0,0]
+    bodyR:[.29,.27],scale:[1,1,1],ears:[.0,.0],expression:[1,0,0,0],tilt:[0,0],air:[0]
   });
-  let goal=base(),pose=base(),vel={};
+  let goal=base(),pose=base(),vel={},runBlend=0;
   Object.keys(pose).forEach(k=>vel[k]=pose[k].map(()=>0));
   // Independent second-order response per joint; no keyframe image swaps.
   function integrate(dt){
     const steps=Math.max(1,Math.ceil(dt/.008)),h=dt/steps;
     for(let k of Object.keys(pose)){
-      const omega=k.startsWith("t")&&k!=="tilt"?11:k==="expression"?29:k==="ears"?20:21;
+      const limb=["fl","fr","hl","hr"].includes(k);
+      const omega=k.startsWith("t")&&k!=="tilt"?11:k==="expression"?29:k==="ears"?20:limb?lerp(25,48,runBlend):k==="air"?32:lerp(21,32,runBlend);
       const damping=k.startsWith("t")&&k!=="tilt"?.68:.90;
       for(let i=0;i<pose[k].length;i++){
         for(let j=0;j<steps;j++){
@@ -245,7 +246,7 @@
       const t=i/13,end=bezier(tstart,p.t1,p.t2,p.t3,t);
       bone(last,end,lerp(.13,.052,(i-1)/13),lerp(.13,.052,t),.052,i===1?1:5);last=end;
     }
-    floorShift=clamp(-minZ,-.12,.48);
+    floorShift=clamp(-minZ,-.12,.48)+Math.max(0,pose.air[0]);
     for(let i=0;i<count;i++){A[i*4+1]+=floorShift*C;B[i*4+1]+=floorShift*C;A[i*4+2]+=floorShift*S;B[i*4+2]+=floorShift*S;}
   }
   let dpr=1;
@@ -272,6 +273,7 @@
   const refreshToggle=()=>{toggle.setAttribute("aria-pressed",String(enabled));toggle.setAttribute("aria-label",enabled?"Turn off animated cat":"Turn on animated cat");toggle.title=enabled?"Turn off animated cat":"Turn on animated cat";};
   refreshToggle();
   let x=0,y=0,cx=0,cy=0,has=false,frameId=0,last=0,speed=0,previousSpeed=0;
+  let pointerVelocity=0,lastPointerAt=0;
   let lastMove=0,down=false,downAt=0,downX=0,downY=0,dragged=false;
   let eventAt=0,eventMode="",lastRoll=0,lastDizzy=0,lastPurr=0,previousDirection=0;
   let shake=[],petting=[];
@@ -289,7 +291,12 @@
   function mouse(e){
     if(e.pointerType!=="mouse"||!enabled||!eligible.matches||document.hidden||!(e.target instanceof Element)||e.target.closest(protectedControls) ){clear();return;}
     const now=performance.now(),dx=e.clientX-x,dy=e.clientY-y,d=Math.hypot(dx,dy),fresh=!has;
-    if(fresh){cx=e.clientX-8;cy=e.clientY+8;speed=0;lastMove=now;phase=0;heading=Math.PI*.38;desiredHeading=heading;headingV=0;intentX=e.clientX;intentY=e.clientY;shake=[];petting=[];}
+    if(fresh){cx=e.clientX-8;cy=e.clientY+8;speed=0;lastMove=now;phase=0;heading=Math.PI*.38;desiredHeading=heading;headingV=0;intentX=e.clientX;intentY=e.clientY;shake=[];petting=[];runBlend=0;pointerVelocity=0;lastPointerAt=now;}
+    if(!fresh && d>.35){
+      const sample=Math.min(2400,d/Math.max(.008,(now-lastPointerAt)/1000));
+      pointerVelocity=lerp(pointerVelocity,sample,.55);
+      lastPointerAt=now;
+    }
     x=e.clientX;y=e.clientY;has=true;root.dataset.visible="true";
     if(!fresh){
       // Turn intent comes from the pointer's local travel, not the distance
@@ -358,6 +365,46 @@
     goal.head[0]+=.02+.12*a;goal.head[2]-=.065*a;goal.scale=[1+.10*a,1,1-.055*a];
     goal.t1=[-.91,0,.57];goal.t2=[-1.17,.10*Math.sin(phase*.5),.95];goal.t3=[-1.35,.14*Math.sin(phase*.5-1),1.20-.16*a];
   }
+  // Run is a separate feline gallop, not merely a faster walk. Fore and
+  // hind pairs land at different times, the spine gathers and extends, and
+  // two brief suspension phases raise the entire blended body off the ground.
+  const runFore=[[0,.78,.24],[.17,.65,.075],[.36,.10,.075],[.49,-.10,.23],[.70,.25,.40],[1,.78,.24]];
+  const runHind=[[0,-.94,.18],[.20,-.63,.36],[.43,.12,.24],[.57,.09,.075],[.80,-.76,.075],[1,-.94,.18]];
+  const spine=[
+    [0,.58,.46,.16,.15], [.18,.48,.34,.13,0], [.38,.27,.42,-.10,0],
+    [.54,.26,.39,-.15,.055], [.72,.44,.51,.11,0], [1,.58,.46,.16,.15]
+  ];
+  function cyclic(points,u){
+    u=((u%1)+1)%1;
+    let i=0;while(i<points.length-2&&u>=points[i+1][0])i++;
+    const a=points[i],b=points[i+1],t=smooth((u-a[0])/(b[0]-a[0]));
+    return a.slice(1).map((n,j)=>lerp(n,b[j+1],t));
+  }
+  function gallop(now,magnitude){
+    const q=phase/TAU,fast=clamp(magnitude/800,.3,1);
+    const [extension,hipHeight,stretch,lift]=cyclic(spine,q);
+    const hoof=(keys,side,offset)=>{
+      const [xx,zz]=cyclic(keys,q+offset);
+      return [xx*lerp(.84,1.05,fast),side,Math.max(.075,zz)];
+    };
+    set("fl",hoof(runFore,.19,0));set("fr",hoof(runFore,-.19,.075));
+    set("hl",hoof(runHind,.19,.06));set("hr",hoof(runHind,-.19,0));
+    set("hip",[-extension,0,hipHeight]);
+    set("chest",[.22+extension*.18,0,.50+stretch*.17]);
+    set("head",[.53+extension*.18,0,.80+stretch*.17]);
+    set("scale",[1+stretch*.84,1-stretch*.17,1-stretch*.33]);
+    set("bodyR",[.28,.27]);set("air",[lift]);
+    set("ears",[.40+fast*.32,0]);
+    set("t1",[-.91,0,.52]);set("t2",[-1.22,.10*Math.sin(phase*.5),.72]);
+    set("t3",[-1.46,.14*Math.sin(phase*.5-.8),.92+.05*Math.sin(phase)]);
+  }
+  function locomotion(t,magnitude){
+    walking(t,magnitude);
+    if(runBlend<.002)return;
+    const walkPose=goal;
+    goal=base();gallop(t,magnitude);
+    for(const k of Object.keys(goal))goal[k]=mix(walkPose[k],goal[k],runBlend);
+  }
   function seated(t){
     set("hip",[-.38,0,.26]);set("chest",[.10,0,.59]);set("head",[.34,0,.94]);
     set("fl",[.39,.18,.08]);set("fr",[.39,-.18,.08]);set("hl",[-.37,.26,.075]);set("hr",[-.37,-.26,.075]);
@@ -381,6 +428,7 @@
     frameId=0;if(!has||!enabled||!eligible.matches||document.hidden)return;
     const dt=last?clamp((now-last)/1000,.001,.045):.016;last=now;
     const t=now/1000;const age=now-lastMove;
+    if(now-lastPointerAt>65)pointerVelocity*=Math.exp(-dt*9);
     let elapsed=(now-eventAt)/1000;
     if(eventMode==="tap"&&elapsed>.40)eventMode="";
     if(eventMode==="roll"&&elapsed>.98)eventMode="";
@@ -397,7 +445,17 @@
     const targetSpeed=hold?0:Math.min(930,Math.max(0,(dist-7)*9));
     speed+= (targetSpeed-speed)*(1-Math.exp(-dt*14));
     let step=hold?0:Math.min(dist,Math.max(0,speed*dt));
-    if(dist>1&&step>0){cx+=step*dx/dist;cy+=step*dy/dist;phase+=step/31*TAU;}
+    if(dist>1&&step>0){cx+=step*dx/dist;cy+=step*dy/dist;}
+    // Normalize gait cadence to seconds, not frames or distance alone.
+    // This prevents short, rapid mouse strokes from aliasing the foot cycle.
+    const paceMetric=Math.max(speed,dist>18?Math.min(pointerVelocity*.62,speed+170):0);
+    const desiredRun=hold||down||speed<16?0:smooth((paceMetric-205)/215);
+    runBlend+=(desiredRun-runBlend)*(1-Math.exp(-dt*11));
+    if(speed>14&&!hold){
+      const walkHz=1.35+1.5*clamp(speed/260,0,1);
+      const runHz=3.05+1.75*clamp(speed/830,0,1);
+      phase+=dt*TAU*lerp(walkHz,runHz,runBlend);
+    }
     let turnStep=0,turning=false;
     if(!hold){
       // Never require an orbit around the cat. Keep yaw independent of the
@@ -440,8 +498,8 @@
     }else if(eventMode==="purr"){
       mode="purr";seated(t);goal.head[2]+=.035*Math.sin(elapsed*7);
       goal.expression=[.12,.15,0,1];goal.t3[2]+=.06*Math.sin(elapsed*12);
-    }else if(speed>23||dist>14){
-      mode=speed>330?"run":"walk";walking(t,speed);
+    }else if(speed>23||dist>14||(runBlend>.075&&age<450)){
+      mode=runBlend>.50?"run":"walk";locomotion(t,speed);
     }else if(turning){
       mode="turn";walking(t,75);
       goal.scale=[1,1,.99];
@@ -464,7 +522,7 @@
     groundX=cx;groundY=cy;
     canvas.style.transform="translate3d("+(groundX-W*.5).toFixed(2)+"px,"+(groundY-(H-GROUND)).toFixed(2)+"px,0)";
     root.dataset.state=mode;
-    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);}
+    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);root.dataset.runBlend=runBlend.toFixed(3);root.dataset.air=pose.air[0].toFixed(3);root.dataset.gaitPhase=(phase/TAU%1).toFixed(3);}
     render();
     const fx=mode==="sleep"?"sleep":mode==="dizzy"?"dizzy":mode==="purr"?"purr":"";
     if(expression.dataset.effect!==fx){expression.dataset.effect=fx;expression.textContent=fx==="sleep"?"z Z":fx==="dizzy"?"✦ ✧":fx==="purr"?"♥":"";}
