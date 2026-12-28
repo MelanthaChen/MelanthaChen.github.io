@@ -11,9 +11,9 @@
   if (!eligible.matches || !document.body) return;
   window.__fluidJacko = true;
   const W=184,H=168,MAX=40,UNIT=51,GROUND=44;
-  // Jacko: cool silver tabby, charcoal saddles and a white blaze, bib and socks.
+  // Jacko: warm brown tabby and ivory white, matching the owner's character sheet.
   // Markings follow the existing body coordinates; pose and timing are unchanged.
-  const APPEARANCE={fur:[.43,.44,.47],mark:[.97,.96,.94],eye:[.55,.56,.39],pattern:1};
+  const APPEARANCE={fur:[.49,.375,.275],mark:[.975,.950,.912],eye:[.49,.54,.35],pattern:1};
   const root=document.createElement("div"); root.id="fluid-jacko";root.setAttribute("aria-hidden","true");
   const canvas=document.createElement("canvas"); canvas.id="fluid-jacko-skin";canvas.width=W;canvas.height=H;
   const dot=document.createElement("div");dot.id="fluid-jacko-point";
@@ -74,28 +74,29 @@
     }
     // All regions share one soft material field.  Overlapping projected
     // capsules contribute continuously instead of winning a hard depth test.
-    const vec3 charcoal=vec3(.235,.242,.266);
+    const vec3 charcoal=vec3(.195,.156,.129);
     vec3 headCoat(vec3 sphere){
       float f=dot(sphere,uForward);
       vec2 q=vec2(dot(sphere,uLeft),dot(sphere,uUp));
       float side=abs(q.x);
-      // Reference: gray crown/temples, triangular white blaze expanding
-      // between the eyes into an almost entirely white lower face.
-      float width=mix(.63,.045,smoothstep(.07,.94,q.y));
-      float blaze=(1.-smoothstep(width-.045,width+.045,side+.018*sin(q.y*7.)))*smoothstep(-.06,.32,f);
-      float jawLine=.045+.08*f+.075*q.x;
-      float lowerFace=(1.-smoothstep(jawLine-.08,jawLine+.06,q.y))*smoothstep(-.57,-.12,f);
-      // Short curved tabby markings belong to the crown/temples, not
-      // horizontal stripes running all the way across the white muzzle.
-      float crown=smoothstep(.04,.50,q.y);
+      // Asymmetric reference map. Positive q.x is screen-left when the
+      // cat faces the viewer. The screen-right temple/eye/cheek is brown;
+      // the screen-left cheek is almost entirely ivory.
+      float left=smoothstep(-.13,.13,q.x);
+      float width=mix(.67,.16,smoothstep(.02,.96,q.y))+mix(-.125,.095,left);
+      float blaze=(1.-smoothstep(width-.04,width+.04,side+.025*sin(q.y*6.)))*smoothstep(-.08,.29,f);
+      float jawLine=mix(-.25,.24,left)+.05*f;
+      float lowerFace=(1.-smoothstep(jawLine-.06,jawLine+.055,q.y))*smoothstep(-.62,-.08,f);
+      float crown=smoothstep(.06,.48,q.y);
       float crownWave=cos(6.28318*(2.0*side+.40*q.y+.14*sin(side*4.)));
-      float templeWave=cos(6.28318*(1.65*q.y-.65*side+.26));
-      float stripe=mix(smoothstep(.44,.78,templeWave),smoothstep(.36,.79,crownWave),crown);
-      stripe*=smoothstep(.20,.55,side+.16*crown);
-      vec3 fur=mix(uFur,charcoal,stripe*.70);
-      // Asymmetric gray cheek visible on the right of the frontal reference.
-      float eyePatch=(1.-smoothstep(.62,1.10,length((q-vec2(-.50,.095))/vec2(.32,.22))))*smoothstep(.04,.31,f);
-      float white=max(blaze,lowerFace)*(1.-.83*eyePatch*smoothstep(.20,.41,side));
+      float templeWave=cos(6.28318*(2.20*q.y-.56*side+.26));
+      float stripe=mix(smoothstep(.36,.78,templeWave),smoothstep(.25,.79,crownWave),crown);
+      stripe*=smoothstep(.15,.42,side+.16*crown);
+      vec3 fur=mix(uFur,charcoal,max(stripe*.82,.12*crown));
+      // Large connected tabby eye/cheek patch on the darker side, wrapping
+      // past the eye and ending above the white muzzle (never mirrored).
+      float darkCheek=(1.-smoothstep(.68,1.11,length((q-vec2(-.59,.065))/vec2(.40,.35))))*smoothstep(-.20,.22,f);
+      float white=max(blaze,lowerFace)*(1.-.98*darkCheek*smoothstep(.21,.38,side));
       return mix(fur,uMark,white);
     }
     vec3 regionCoat(float part,float t,vec3 n,vec3 hCoat){
@@ -114,20 +115,33 @@
       if(part<2.5)return hCoat;
       if(part<3.5){
         bool fore=t<0.;
-        float legT=fore?t+1.01:t;
+        bool markedFore=t < -1.005; // front-view left foreleg only
+        float legT=markedFore?t+2.02:(fore?t+1.01:t);
         float bands=smoothstep(.35,.82,cos(6.28318*(legT*2.1+.09*side)));
         coat=mix(coat,charcoal,bands*.54);
-        float socks=fore?smoothstep(.035,.28,legT+.09*fwd):smoothstep(.27,.51,legT+.06*fwd);
-        return mix(coat,uMark,socks);
+        float socks=fore?smoothstep(.035,.24,legT+.09*fwd):smoothstep(.27,.51,legT+.06*fwd);
+        vec3 result=mix(coat,uMark,socks);
+        if(markedFore){
+          // Oval tabby patch on upper/mid foreleg; moves with this one limb.
+          // Fade at patch perimeter and preserve white below the elbow.
+          vec3 patchDir=normalize(uForward*.88+uLeft*.40);
+          float arc=1.-dot(n,patchDir);
+          float dist=length(vec2((legT-.39)/.215,arc/.84));
+          float patchMask=1.-smoothstep(.73,1.12,dist);
+          float fleck=smoothstep(.25,.79,cos(6.28318*(legT*4.25+.13*side)));
+          vec3 patchCoat=mix(uFur,charcoal,.24+.65*fleck);
+          result=mix(result,patchCoat,patchMask);
+        }
+        return result;
       }
       if(part<4.5){
         // Ear bases inherit the crown; gently shaded ear interior.
         coat=mix(uFur,charcoal,smoothstep(.10,.88,t)*.45);
         float inner=smoothstep(.33,.80,fwd)*smoothstep(.03,.25,t)*(1.-smoothstep(.69,1.,t));
-        return mix(coat,vec3(.62,.54,.55),inner*.52);
+        return mix(coat,vec3(.81,.58,.52),inner*.74);
       }
       float bands=smoothstep(.22,.74,cos(6.28318*(t*4.2+.18)));
-      return mix(mix(coat,charcoal,bands*.89),uMark,smoothstep(.86,.97,t));
+      return mix(mix(coat,charcoal,bands*.91),charcoal,smoothstep(.83,.97,t));
     }
     void main(){
       vec2 p=(gl_FragCoord.xy-vec2(uSize.x*.5,uSize.y*${GROUND/H}))/uScale;
@@ -204,7 +218,7 @@
           }
         }
         float nose=(1.-smoothstep(.025,.05,length((face-vec2(0.,-.16))*vec2(1.,1.35))))*mask;
-        ink=mix(ink,vec3(.71,.39,.43),nose*.84);
+        ink=mix(ink,vec3(.88,.53,.48),nose*.92);
         vec2 mo=face-vec2(0.,-.265);
         float mouth=(1.-smoothstep(.7,1.,length(mo/vec2(.08,max(.018,.103*uMood.y)))))*mask;
         ink=mix(ink,vec3(.05,.025,.04),mouth);
@@ -290,7 +304,8 @@
       let shoulder=add(center,[fore?.05:-.05,side*.175,-.035]);
       const k=mix(shoulder,paw,.55);
       k[0]+=(fore?-.055:.13);k[1]+=side*.024;
-      const coatOffset=fore?-1.01:0; // Long white front stockings, shorter hind socks.
+      // Encode front-view left separately; no changes to joint geometry.
+      const coatOffset=fore?(side>0?-2.02:-1.01):0;
       bone(shoulder,k,fore?.135:.16,.104,.10,3,coatOffset,.52+coatOffset);
       bone(k,paw,.106,.09,.067,3,.52+coatOffset,.86+coatOffset);
       bone(paw,add(paw,[.085,0,-.006]),.105,.095,.055,3,.86+coatOffset,1+coatOffset);
