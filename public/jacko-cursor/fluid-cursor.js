@@ -11,9 +11,9 @@
   if (!eligible.matches || !document.body) return;
   window.__fluidJacko = true;
   const W=184,H=168,MAX=40,UNIT=51,GROUND=44;
-  // Jacko: warm brown tabby and ivory white, matching the owner's character sheet.
+  // Jacko: monochrome tabby and white; personal asymmetric markings.
   // Markings follow the existing body coordinates; pose and timing are unchanged.
-  const APPEARANCE={fur:[.49,.375,.275],mark:[.975,.950,.912],eye:[.49,.54,.35],pattern:1};
+  const APPEARANCE={fur:[.45,.455,.47],mark:[.975,.975,.97],eye:[.48,.51,.47],pattern:1};
   const root=document.createElement("div"); root.id="fluid-jacko";root.setAttribute("aria-hidden","true");
   const canvas=document.createElement("canvas"); canvas.id="fluid-jacko-skin";canvas.width=W;canvas.height=H;
   const dot=document.createElement("div");dot.id="fluid-jacko-point";
@@ -74,14 +74,14 @@
     }
     // All regions share one soft material field.  Overlapping projected
     // capsules contribute continuously instead of winning a hard depth test.
-    const vec3 charcoal=vec3(.195,.156,.129);
+    const vec3 charcoal=vec3(.185,.190,.205);
     vec3 headCoat(vec3 sphere){
       float f=dot(sphere,uForward);
       vec2 q=vec2(dot(sphere,uLeft),dot(sphere,uUp));
       float side=abs(q.x);
       // Asymmetric reference map. Positive q.x is screen-left when the
-      // cat faces the viewer. The screen-right temple/eye/cheek is brown;
-      // the screen-left cheek is almost entirely ivory.
+      // cat faces the viewer. The screen-right temple/eye/cheek is charcoal;
+      // the screen-left cheek is white with a crown-to-outer-eye marking.
       float left=smoothstep(-.13,.13,q.x);
       float width=mix(.67,.16,smoothstep(.02,.96,q.y))+mix(-.125,.095,left);
       float blaze=(1.-smoothstep(width-.04,width+.04,side+.025*sin(q.y*6.)))*smoothstep(-.08,.29,f);
@@ -96,7 +96,11 @@
       // Large connected tabby eye/cheek patch on the darker side, wrapping
       // past the eye and ending above the white muzzle (never mirrored).
       float darkCheek=(1.-smoothstep(.68,1.11,length((q-vec2(-.59,.065))/vec2(.40,.35))))*smoothstep(-.20,.22,f);
-      float white=max(blaze,lowerFace)*(1.-.98*darkCheek*smoothstep(.21,.38,side));
+      // The smaller mark is connected to the crown, descending to
+      // the OUTER corner of the front-view left eye, not under its pupil.
+      float eyeTailLine=.075-.23*(q.x-.58);
+      float leftCorner=smoothstep(.465,.575,q.x)*smoothstep(eyeTailLine-.045,eyeTailLine+.045,q.y)*smoothstep(-.19,.12,f);
+      float white=max(blaze,lowerFace)*(1.-.98*darkCheek*smoothstep(.21,.38,side))*(1.-.97*leftCorner);
       return mix(fur,uMark,white);
     }
     vec3 regionCoat(float part,float t,vec3 n,vec3 hCoat){
@@ -138,7 +142,7 @@
         // Ear bases inherit the crown; gently shaded ear interior.
         coat=mix(uFur,charcoal,smoothstep(.10,.88,t)*.45);
         float inner=smoothstep(.33,.80,fwd)*smoothstep(.03,.25,t)*(1.-smoothstep(.69,1.,t));
-        return mix(coat,vec3(.81,.58,.52),inner*.74);
+        return mix(coat,vec3(.66,.64,.65),inner*.71);
       }
       float bands=smoothstep(.22,.74,cos(6.28318*(t*4.2+.18)));
       return mix(mix(coat,charcoal,bands*.91),charcoal,smoothstep(.83,.97,t));
@@ -194,31 +198,31 @@
         float mask=smoothstep(.32,.61,fac)*faceCoverage;
         float eyelid = 0.;
         for(int side=-1;side<=1;side+=2){
-          vec2 e=face-vec2(float(side)*.385,.125);
-          float aperture=max(.026,.176*uMood.x);
-          float eyeEllipse=length(e/vec2(.183,aperture));
+          vec2 e=face-vec2(float(side)*.355,.133);
+          float aperture=max(.031,.225*uMood.x);
+          float eyeEllipse=length(e/vec2(.242,aperture));
           float eyeCover=(1.-smoothstep(.89,1.12,eyeEllipse))*mask;
           if(uMood.x>.23){
-            ink=mix(ink,vec3(.045,.036,.028),eyeCover);
-            float iris=(1.-smoothstep(.79,1.0,eyeEllipse))*mask;
+            ink=mix(ink,vec3(.033,.034,.038),eyeCover);
+            float iris=(1.-smoothstep(.76,.97,eyeEllipse))*mask;
             ink=mix(ink,uEye,iris);
-            float pupilR=(1.-smoothstep(.72,1.,length(e/vec2(.083,max(.025,aperture*.65)))))*mask;
+            float pupilR=(1.-smoothstep(.72,1.,length(e/vec2(.132,max(.03,aperture*.78)))))*mask;
             ink=mix(ink,vec3(.015,.015,.018),pupilR);
             if(uMood.z>.5){
               float wave=abs(sin(atan(e.y,e.x)*2.0+length(e)*40.));
               ink=mix(ink,uEye,(1.-smoothstep(.12,.35,wave))*.85*eyeCover);
             }else{
-              float glint=(1.-smoothstep(.025,.040,length(e-vec2(-.036,.04))))*mask*uMood.x;
+              float glint=(1.-smoothstep(.031,.050,length(e-vec2(-.051,.058))))*mask*uMood.x;
               ink=mix(ink,vec3(1.),glint);
             }
           }else{
-            float smile=abs(e.y+.035-.12*pow(e.x/.153,2.));
-            float closed=(1.-smoothstep(.017,.047,smile))*(1.-smoothstep(.11,.15,abs(e.x)))*mask;
-            ink=mix(ink,uEye,closed*.85);
+            float smile=abs(e.y+.035-.12*pow(e.x/.202,2.));
+            float closed=(1.-smoothstep(.017,.047,smile))*(1.-smoothstep(.15,.20,abs(e.x)))*mask;
+            ink=mix(ink,vec3(.15,.15,.16),closed*.85);
           }
         }
         float nose=(1.-smoothstep(.025,.05,length((face-vec2(0.,-.16))*vec2(1.,1.35))))*mask;
-        ink=mix(ink,vec3(.88,.53,.48),nose*.92);
+        ink=mix(ink,vec3(.69,.55,.55),nose*.92);
         vec2 mo=face-vec2(0.,-.265);
         float mouth=(1.-smoothstep(.7,1.,length(mo/vec2(.08,max(.018,.103*uMood.y)))))*mask;
         ink=mix(ink,vec3(.05,.025,.04),mouth);
