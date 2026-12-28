@@ -193,6 +193,8 @@
     }
   }
   let heading=Math.PI*.32,headingV=0,roll=0,pitch=0;
+  let desiredHeading=heading,intentX=0,intentY=0;
+  const debugHeading=new URLSearchParams(location.search).has("cursor_debug");
   let phase=0;
   let count=0,floorShift=0,minZ=0;
   const camera=Math.PI/7.4,C=Math.cos(camera),S=Math.sin(camera);
@@ -287,8 +289,19 @@
   function mouse(e){
     if(e.pointerType!=="mouse"||!enabled||!eligible.matches||document.hidden||!(e.target instanceof Element)||e.target.closest(protectedControls) ){clear();return;}
     const now=performance.now(),dx=e.clientX-x,dy=e.clientY-y,d=Math.hypot(dx,dy),fresh=!has;
-    if(fresh){cx=e.clientX-8;cy=e.clientY+8;speed=0;lastMove=now;phase=0;heading=Math.PI*.38;shake=[];petting=[];}
+    if(fresh){cx=e.clientX-8;cy=e.clientY+8;speed=0;lastMove=now;phase=0;heading=Math.PI*.38;desiredHeading=heading;headingV=0;intentX=e.clientX;intentY=e.clientY;shake=[];petting=[];}
     x=e.clientX;y=e.clientY;has=true;root.dataset.visible="true";
+    if(!fresh){
+      // Turn intent comes from the pointer's local travel, not the distance
+      // between a cursor and its own trailing character. A short deadband
+      // absorbs trackpad jitter while letting a close reversal turn instantly.
+      const vx=x-intentX,vy=y-intentY,len=Math.hypot(vx,vy);
+      if(len>=5.5){
+        desiredHeading=Math.atan2(vy/S,vx);
+        intentX=x-vx/len*2.4;intentY=y-vy/len*2.4;
+        lastMove=now;
+      }
+    }
     const anchor=e.target.closest("a[href],button,[role=button],summary");overLink=!!anchor;
     native=(!overLink&&!!e.target.closest(textNodes))||getSelection()?.isCollapsed===false;rootHtml.classList.toggle("fluid-jacko-active",!native);dot.hidden=native;
     dot.dataset.link=String(overLink);dot.style.transform="translate3d("+(x-3.5)+"px,"+(y-3.5)+"px,0)";
@@ -385,12 +398,22 @@
     speed+= (targetSpeed-speed)*(1-Math.exp(-dt*14));
     let step=hold?0:Math.min(dist,Math.max(0,speed*dt));
     if(dist>1&&step>0){cx+=step*dx/dist;cy+=step*dy/dist;phase+=step/31*TAU;}
-    if(Math.hypot(x-cx,y-cy)>24&&dist>7&&!hold){
-      // Inverse projected ground plane, yielding a true continuous heading.
-      let aim=Math.atan2((y-cy)/S,x-cx);
-      const delta=angle(heading,aim);
-      headingV+=(delta*95-headingV*18)*dt;heading+=headingV*dt;
-    }else{headingV*=Math.exp(-dt*10);}
+    let turnStep=0,turning=false;
+    if(!hold){
+      // Never require an orbit around the cat. Keep yaw independent of the
+      // body's following offset, including when the pointer crosses its back.
+      const delta=angle(heading,desiredHeading);
+      headingV+=(delta*190-headingV*25)*dt;
+      const maxStep=13*dt;
+      turnStep=clamp(headingV*dt,-maxStep,maxStep);
+      if(Math.abs(delta)<.026&&Math.abs(headingV)<.35){heading=desiredHeading;headingV=0;turnStep=0;}
+      else heading+=turnStep;
+      heading=Math.atan2(Math.sin(heading),Math.cos(heading));
+      turning=Math.abs(angle(heading,desiredHeading))>.10||Math.abs(headingV)>.65;
+      // A nearby 180-degree reversal takes little turning steps even when the
+      // torso does not travel across the screen; feet do not just spin in place.
+      if(turning)phase+=Math.abs(turnStep)*2.2;
+    }else{headingV*=Math.exp(-dt*13);}
     goal=base();roll=0;pitch=0;
     mode="idle";
     if(eventMode==="roll"){
@@ -419,6 +442,10 @@
       goal.expression=[.12,.15,0,1];goal.t3[2]+=.06*Math.sin(elapsed*12);
     }else if(speed>23||dist>14){
       mode=speed>330?"run":"walk";walking(t,speed);
+    }else if(turning){
+      mode="turn";walking(t,75);
+      goal.scale=[1,1,.99];
+      goal.head[0]=.52;goal.head[2]=.88;
     }else if(age>6200){
       mode="sleep";curled(t,true);
     }else if(age>1300){
@@ -436,7 +463,9 @@
     // Edge clamping applies only to the animal. It never moves the true pointer.
     groundX=cx;groundY=cy;
     canvas.style.transform="translate3d("+(groundX-W*.5).toFixed(2)+"px,"+(groundY-(H-GROUND)).toFixed(2)+"px,0)";
-    root.dataset.state=mode;render();
+    root.dataset.state=mode;
+    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);}
+    render();
     const fx=mode==="sleep"?"sleep":mode==="dizzy"?"dizzy":mode==="purr"?"purr":"";
     if(expression.dataset.effect!==fx){expression.dataset.effect=fx;expression.textContent=fx==="sleep"?"z Z":fx==="dizzy"?"✦ ✧":fx==="purr"?"♥":"";}
     if(fx){const hp=transform(pose.head,floorShift);expression.style.transform="translate3d("+(cx+hp[0]*UNIT+13).toFixed(1)+"px,"+(cy-hp[1]*UNIT-28).toFixed(1)+"px,0)";}
