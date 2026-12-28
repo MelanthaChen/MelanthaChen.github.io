@@ -109,7 +109,7 @@
   var wasMoving = false, arrived = true;
   // liquid-body state
   var prevX = cx, prevY = cy, velX = 0, velY = 0;
-  var sx = 1, jelly = 0, jellyV = 0, melt = 0;
+  var sx = 1, jelly = 0, jellyV = 0, melt = 0, skew = 0, pvx = 0;
   var tailA = 0, tailV = 0, bobY = 0, bobV = 0;
 
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -120,7 +120,7 @@
   }, { passive: true });
   addEventListener('mousedown', function () {
     swatUntil = performance.now() + 330;
-    jellyV -= 1.5; // anticipation squash
+    jellyV -= 2.2; // anticipation squash
     ring.classList.add('jc-down');
   }, { passive: true });
   addEventListener('mouseup', function () { ring.classList.remove('jc-down'); }, { passive: true });
@@ -181,9 +181,9 @@
     var spd = Math.hypot(velX, velY);
 
     // --- jelly impulses ---
-    if (moving && !wasMoving) { jellyV += 1.6; arrived = false; }         // launch stretch
-    if (!moving && wasMoving && !arrived) { jellyV -= 3.4; arrived = true; } // landing squash
-    if (facing !== prevFacing) { if (spd > 150) jellyV -= 2.0; prevFacing = facing; }
+    if (moving && !wasMoving) { jellyV += 2.6; arrived = false; }         // launch stretch
+    if (!moving && wasMoving && !arrived) { jellyV -= 5.5; arrived = true; } // landing squash
+    if (facing !== prevFacing) { if (spd > 150) jellyV -= 3.2; prevFacing = facing; }
     wasMoving = moving;
 
     // --- pose decision ---
@@ -192,37 +192,40 @@
       var rt = now - rollStart, prog = Math.min(1, rt / 950);
       rollOff = Math.round(48 * facing * (0.3 * prog + 0.7 * prog * prog));
       var ph = rt < 140 ? 0 : rt < 360 ? 1 : rt < 600 ? 2 : rt < 820 ? 3 : 4;
-      if (ph !== rollPhase) { rollPhase = ph; jellyV -= 1.6; }
+      if (ph !== rollPhase) { rollPhase = ph; jellyV -= 2.2; }
       if (rt < 140) { which = 'sit'; crouch = 0.93; }
       else if (rt < 360) { which = 'sleep'; }
       else if (rt < 600) { which = 'back'; }
       else if (rt < 820) { which = 'sleep'; flipNow = -facing; }
       else { which = 'sit'; }
-      if (rt >= 950) { cx += 48 * facing; rollStart = -1; lastRollEnd = now; rollOff = 0; jellyV -= 2.2; }
+      if (rt >= 950) { cx += 48 * facing; rollStart = -1; lastRollEnd = now; rollOff = 0; jellyV -= 3.4; }
     } else if (now < swatUntil) which = 'swat';
     else if (moving || gaitAmp > 0.25) which = 'walk';
     else if (now - lastMove > 7000) which = 'sleep';
 
     // --- liquid body: stretch, jelly spring, melt, breath ---
-    var sxT = which === 'walk' ? 1 + Math.min(0.16, spd * 0.0001) : 1;
+    var sxT = which === 'walk' ? 1 + Math.min(0.30, spd * 0.0002) : 1;
     sx += (sxT - sx) * Math.min(1, dt * 9);
-    var jA = -120 * jelly - 10 * jellyV;
+    var jA = -95 * jelly - 7.5 * jellyV;
     jellyV += jA * dt; jelly += jellyV * dt;
-    jelly = clamp(jelly, -0.18, 0.18);
+    jelly = clamp(jelly, -0.30, 0.30);
     if (which === 'sit' && !moving) melt = Math.min(1, melt + dt / 2.5);
     else melt = Math.max(0, melt - dt * 3);
-    var breath = which === 'sit' ? 1 + 0.014 * Math.sin(t * 2.244)
-               : which === 'sleep' ? 1 + 0.02 * Math.sin(t * 1.365) : 1;
-    var sy = (1 + jelly * 0.55) * (1 - (sx - 1) * 0.55) * (1 - 0.035 * melt) * breath * crouch;
-    var sxF = sx * (1 - jelly * 0.38) * (1 + 0.04 * melt);
-    var lean = facing * Math.min(3.2, spd * 0.005);
+    var breath = which === 'sit' ? 1 + 0.022 * Math.sin(t * 2.244)
+               : which === 'sleep' ? 1 + 0.03 * Math.sin(t * 1.365) : 1;
+    var sy = (1 + jelly * 0.6) * (1 - (sx - 1) * 0.7) * (1 - 0.08 * melt) * breath * crouch;
+    var sxF = sx * (1 - jelly * 0.45) * (1 + 0.09 * melt);
+    var lean = facing * Math.min(6, spd * 0.009);
+    var ax = dt > 0 ? (velX - pvx) / dt : 0; pvx = velX;
+    var skT = clamp(-ax * 0.0011, -7, 7);
+    skew += (skT - skew) * Math.min(1, dt * 10);
     var dizzyAng = 0;
     if (now < dizzyUntil && rollStart < 0) {
       var k = 950 - (dizzyUntil - now);
       dizzyAng = Math.sin(k * 0.022) * 5.7 * Math.max(0, 1 - k / 950);
     }
     inner.style.transform =
-      'translateX(' + rollOff + 'px) rotate(' + (lean + dizzyAng).toFixed(2) + 'deg)' +
+      'translateX(' + rollOff + 'px) rotate(' + (lean + dizzyAng).toFixed(2) + 'deg) skewX(' + skew.toFixed(2) + 'deg)' +
       ' scale(' + sxF.toFixed(4) + ',' + sy.toFixed(4) + ')';
     flip.style.transform = 'scaleX(' + flipNow + ')';
 
@@ -234,9 +237,9 @@
     layers.leg_fn.style.transform = 'rotate(' + (-A6 * Math.sin(gait - 0.03)).toFixed(2) + 'deg)';
 
     // --- tail: springy lag, whips behind the body ---
-    var tailTarget = 4 * Math.sin(gait * 0.5 + 1) * Math.max(gaitAmp, 0.25)
+    var tailTarget = 5.5 * Math.sin(gait * 0.5 + 1) * Math.max(gaitAmp, 0.25)
       + (which === 'sleep' ? Math.sin(t * 1.365) * 1.5 : Math.sin(t * 0.9) * 1.2)
-      - facing * Math.min(6, spd * 0.004) * (flipNow === facing ? 1 : -1);
+      - facing * Math.min(9, spd * 0.006) * (flipNow === facing ? 1 : -1);
     var tA = 70 * (tailTarget - tailA) - 9 * tailV;
     tailV += tA * dt; tailA += tailV * dt;
     layers.tail.style.transform = 'rotate(' + tailA.toFixed(2) + 'deg)';
