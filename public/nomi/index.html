@@ -240,14 +240,21 @@
 <script>
   // An opt-in visual test of the new cursor, without changing the default.
   (function () {
-    var q = new URLSearchParams(location.search).get("cursor");
+    var params = new URLSearchParams(location.search);
+    var q = params.get("cursor");
+    var requestedCoat = params.get("coat");
     var choice = q === "fluid" ? "fluid" : "classic";
     try {
       if (q === "fluid" || q === "classic") sessionStorage.setItem("jacko-cursor-engine", choice);
       else if (sessionStorage.getItem("jacko-cursor-engine") === "fluid") choice = "fluid";
     } catch (_) {}
+    var coat = requestedCoat === "jacko";
+    try {
+      if (requestedCoat === "jacko" || requestedCoat === "black") sessionStorage.setItem("jacko-fluid-coat", requestedCoat);
+      else coat = sessionStorage.getItem("jacko-fluid-coat") === "jacko";
+    } catch (_) {}
     var js = document.createElement("script");
-    js.src = "/jacko-cursor/" + (choice === "fluid" ? "fluid-cursor.js?v=black9" : "jacko-cursor.js");
+    js.src = "/jacko-cursor/" + (choice === "fluid" ? (coat ? "fluid-cursor-jacko.js?v=paint10" : "fluid-cursor.js?v=black9") : "jacko-cursor.js");
     document.body.appendChild(js);
   }());
 </script>
