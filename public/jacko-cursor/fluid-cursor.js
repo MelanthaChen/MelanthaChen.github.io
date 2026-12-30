@@ -24,9 +24,9 @@
     #fluid-jacko{position:fixed;inset:0;pointer-events:none;z-index:2147483000;visibility:hidden}
     #fluid-jacko[data-visible="true"]{visibility:visible}
     #fluid-jacko-skin{position:fixed;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none;will-change:transform}
-    #fluid-jacko-point{position:fixed;left:0;top:0;width:7px;height:7px;border:1.5px solid #fff;border-radius:50%;background:#292730;box-shadow:0 0 0 1px #292730;pointer-events:none;transform-origin:center}
-    #fluid-jacko-point[data-link="true"]{background:#bda0fa;box-shadow:0 0 0 1px #252135,0 0 0 4px #bda0fa42}
-    #fluid-jacko-point[data-down="true"]{background:#ffe6a6}
+    #fluid-jacko-point{position:fixed;left:0;top:0;width:7px;height:7px;border:1.5px solid #ffb6b6;border-radius:50%;background:#ed3445;box-shadow:0 0 0 1px #c31b37a8,0 0 6px 2px #ff334e50;pointer-events:none;transform-origin:center}
+    #fluid-jacko-point[data-link="true"]{background:#f34d60;box-shadow:0 0 0 1px #be2447,0 0 0 4px #f64c6640,0 0 6px 2px #ff334e50}
+    #fluid-jacko-point[data-down="true"]{background:#ff9095}
     #fluid-jacko-expression{position:fixed;left:0;top:0;pointer-events:none;transform-origin:0 0;font:700 15px/1 system-ui,sans-serif;color:#eac153;text-shadow:0 1px 2px #21182470;visibility:hidden}
     #fluid-jacko-expression[data-effect="sleep"]{visibility:visible;font:italic 700 16px/1 Georgia,serif;color:#a4a1b3;animation:fluid-z 2.2s ease-in-out infinite}
     #fluid-jacko-expression[data-effect="dizzy"]{visibility:visible;color:#efc243;animation:fluid-star .9s ease-in-out infinite}
@@ -288,10 +288,19 @@
   function toggleState(){enabled=!enabled;try{localStorage.setItem("fluid-jacko-enabled",enabled?"1":"0");}catch{}refreshToggle();clear();}
   toggle.addEventListener("click",toggleState);
   function startEvent(m,t){eventMode=m;eventAt=t;}
+  function laserTarget(px,py,yaw){
+    const fx=Math.cos(yaw),fy=S*Math.sin(yaw),len=Math.hypot(fx,fy)||1;
+    const ux=fx/len,uy=fy/len;
+    const lead=61+23*Math.max(0,-uy)-25*Math.max(0,uy);
+    const rawX=px-ux*lead,rawY=py-uy*lead;
+    const tx=clamp(rawX,28,innerWidth-28),ty=clamp(rawY,70,innerHeight-12);
+    const constrained=Math.abs(rawX-tx)+Math.abs(rawY-ty)>1;
+    return {x:tx,y:ty,lead,ux,uy,constrained};
+  }
   function mouse(e){
     if(e.pointerType!=="mouse"||!enabled||!eligible.matches||document.hidden||!(e.target instanceof Element)||e.target.closest(protectedControls) ){clear();return;}
     const now=performance.now(),dx=e.clientX-x,dy=e.clientY-y,d=Math.hypot(dx,dy),fresh=!has;
-    if(fresh){cx=e.clientX-8;cy=e.clientY+8;speed=0;lastMove=now;phase=0;heading=Math.PI*.38;desiredHeading=heading;headingV=0;intentX=e.clientX;intentY=e.clientY;shake=[];petting=[];runBlend=0;pointerVelocity=0;lastPointerAt=now;}
+    if(fresh){speed=0;lastMove=now;phase=0;heading=Math.PI*.38;desiredHeading=heading;headingV=0;const spawn=laserTarget(e.clientX,e.clientY,heading);cx=spawn.x;cy=spawn.y;intentX=e.clientX;intentY=e.clientY;shake=[];petting=[];runBlend=0;pointerVelocity=0;lastPointerAt=now;}
     if(!fresh && d>.35){
       const sample=Math.min(2400,d/Math.max(.008,(now-lastPointerAt)/1000));
       pointerVelocity=lerp(pointerVelocity,sample,.55);
@@ -439,7 +448,12 @@
     elapsed=(now-eventAt)/1000;
 
     // The cat has an inertial ground position; the actual click dot has zero lag.
-    let tx=clamp(x-17*Math.cos(heading),28,innerWidth-28),ty=clamp(y-17*S*Math.sin(heading)+4,70,innerHeight-12);
+    const target=laserTarget(x,y,heading);
+    let tx=target.x,ty=target.y;
+    // Near an edge the full trailing margin may not fit. Face the dot
+    // from the available space, without moving or snapping the pointer.
+    const edgeFacing=target.constrained&&Math.hypot(x-tx,y-ty)>4
+      ?Math.atan2((y-ty)/S,x-tx):desiredHeading;
     let dx=tx-cx,dy=ty-cy,dist=Math.hypot(dx,dy);
     let hold=eventMode==="roll"||eventMode==="dizzy"||eventMode==="purr";
     const targetSpeed=hold?0:Math.min(930,Math.max(0,(dist-7)*9));
@@ -460,14 +474,14 @@
     if(!hold){
       // Never require an orbit around the cat. Keep yaw independent of the
       // body's following offset, including when the pointer crosses its back.
-      const delta=angle(heading,desiredHeading);
+      const delta=angle(heading,edgeFacing);
       headingV+=(delta*190-headingV*25)*dt;
       const maxStep=13*dt;
       turnStep=clamp(headingV*dt,-maxStep,maxStep);
-      if(Math.abs(delta)<.026&&Math.abs(headingV)<.35){heading=desiredHeading;headingV=0;turnStep=0;}
+      if(Math.abs(delta)<.026&&Math.abs(headingV)<.35){heading=edgeFacing;headingV=0;turnStep=0;}
       else heading+=turnStep;
       heading=Math.atan2(Math.sin(heading),Math.cos(heading));
-      turning=Math.abs(angle(heading,desiredHeading))>.10||Math.abs(headingV)>.65;
+      turning=Math.abs(angle(heading,edgeFacing))>.10||Math.abs(headingV)>.65;
       // A nearby 180-degree reversal takes little turning steps even when the
       // torso does not travel across the screen; feet do not just spin in place.
       if(turning)phase+=Math.abs(turnStep)*2.2;
@@ -522,7 +536,7 @@
     groundX=cx;groundY=cy;
     canvas.style.transform="translate3d("+(groundX-W*.5).toFixed(2)+"px,"+(groundY-(H-GROUND)).toFixed(2)+"px,0)";
     root.dataset.state=mode;
-    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);root.dataset.runBlend=runBlend.toFixed(3);root.dataset.air=pose.air[0].toFixed(3);root.dataset.gaitPhase=(phase/TAU%1).toFixed(3);}
+    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);root.dataset.runBlend=runBlend.toFixed(3);root.dataset.air=pose.air[0].toFixed(3);root.dataset.gaitPhase=(phase/TAU%1).toFixed(3);root.dataset.laserGap=Math.hypot(x-cx,y-cy).toFixed(1);root.dataset.laserAhead=((x-cx)*target.ux+(y-cy)*target.uy).toFixed(1);}
     render();
     const fx=mode==="sleep"?"sleep":mode==="dizzy"?"dizzy":mode==="purr"?"purr":"";
     if(expression.dataset.effect!==fx){expression.dataset.effect=fx;expression.textContent=fx==="sleep"?"z Z":fx==="dizzy"?"✦ ✧":fx==="purr"?"♥":"";}
