@@ -24,14 +24,18 @@
     #fluid-jacko{position:fixed;inset:0;pointer-events:none;z-index:2147483000;visibility:hidden}
     #fluid-jacko[data-visible="true"]{visibility:visible}
     #fluid-jacko-skin{position:fixed;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none;will-change:transform}
-    #fluid-jacko-point{position:fixed;left:0;top:0;width:7px;height:7px;border:1.5px solid #ffb6b6;border-radius:50%;background:#ed3445;box-shadow:0 0 0 1px #c31b37a8,0 0 6px 2px #ff334e50;pointer-events:none;transform-origin:center}
-    #fluid-jacko-point[data-link="true"]{background:#f34d60;box-shadow:0 0 0 1px #be2447,0 0 0 4px #f64c6640,0 0 6px 2px #ff334e50}
-    #fluid-jacko-point[data-down="true"]{background:#ff9095}
+    #fluid-jacko-point{position:fixed;left:0;top:0;width:8px;height:8px;box-sizing:border-box;border:1.5px solid #fff;border-radius:50%;background:#111;box-shadow:0 0 0 .75px #111;pointer-events:none;transform-origin:center;transition:scale .12s ease-out}
+    #fluid-jacko-point[data-link="true"]{box-shadow:0 0 0 .75px #111,0 0 0 3.5px #8883}
+    #fluid-jacko-point[data-down="true"]{scale:.83}
     #fluid-jacko-expression{position:fixed;left:0;top:0;pointer-events:none;transform-origin:0 0;font:700 15px/1 system-ui,sans-serif;color:#eac153;text-shadow:0 1px 2px #21182470;visibility:hidden}
-    #fluid-jacko-expression[data-effect="sleep"]{visibility:visible;font:italic 700 16px/1 Georgia,serif;color:#a4a1b3;animation:fluid-z 2.2s ease-in-out infinite}
+    #fluid-jacko-expression[data-effect="sleep"]{visibility:visible;font:italic 700 14px/1 Georgia,serif;color:#817c90}
+    #fluid-jacko:not([data-visible="true"]) #fluid-jacko-expression{visibility:hidden}
+    #fluid-jacko-expression[data-effect="sleep"] span{position:absolute;left:0;top:0;opacity:0;animation:fluid-z 2.7s linear infinite;text-shadow:0 1px 2px #21182455}
+    #fluid-jacko-expression[data-effect="sleep"] span:nth-child(2){animation-delay:.9s}
+    #fluid-jacko-expression[data-effect="sleep"] span:nth-child(3){animation-delay:1.8s}
     #fluid-jacko-expression[data-effect="dizzy"]{visibility:visible;color:#efc243;animation:fluid-star .9s ease-in-out infinite}
     #fluid-jacko-expression[data-effect="purr"]{visibility:visible;color:#d49baa;animation:fluid-star .8s ease-in-out infinite}
-    @keyframes fluid-z{0%,100%{opacity:.45}50%{opacity:1}}
+    @keyframes fluid-z{0%{opacity:0;transform:translate(0,0) scale(.55) rotate(-9deg)}15%{opacity:.9}46%{opacity:1;transform:translate(9px,-17px) scale(.85) rotate(4deg)}80%{opacity:.6}100%{opacity:0;transform:translate(24px,-37px) scale(1.22) rotate(-4deg)}}
     @keyframes fluid-star{0%,100%{opacity:.55}50%{opacity:1}}
     html.fluid-jacko-active,html.fluid-jacko-active body,html.fluid-jacko-active body *{cursor:none!important}
     #fluid-jacko-toggle{position:fixed;bottom:14px;left:14px;display:flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid #6b6575;color:#f2eef8;background:#292630;border-radius:99px;box-shadow:0 2px 9px #0002;font:500 12px/1 system-ui,sans-serif;z-index:2147482000;cursor:pointer}
@@ -174,7 +178,7 @@
     hip:[-.43,0,.43],chest:[.24,0,.46],head:[.51,0,.87],
     fl:[.40,.19,.08],fr:[.40,-.19,.08],hl:[-.56,.19,.08],hr:[-.56,-.19,.08],
     t1:[-.89,0,.70],t2:[-1.03,0,1.16],t3:[-.75,0,1.47],
-    bodyR:[.29,.27],scale:[1,1,1],ears:[.0,.0],expression:[1,0,0,0],tilt:[0,0],air:[0]
+    bodyR:[.29,.27],scale:[1,1,1],ears:[.0,.0],expression:[1,0,0,0],tilt:[0,0],look:[0,0],air:[0]
   });
   let goal=base(),pose=base(),vel={},runBlend=0;
   Object.keys(pose).forEach(k=>vel[k]=pose[k].map(()=>0));
@@ -183,7 +187,7 @@
     const steps=Math.max(1,Math.ceil(dt/.008)),h=dt/steps;
     for(let k of Object.keys(pose)){
       const limb=["fl","fr","hl","hr"].includes(k);
-      const omega=k.startsWith("t")&&k!=="tilt"?11:k==="expression"?29:k==="ears"?20:limb?lerp(25,48,runBlend):k==="air"?32:lerp(21,32,runBlend);
+      const omega=k.startsWith("t")&&k!=="tilt"?11:k==="expression"?29:k==="ears"?20:k==="look"?17:limb?lerp(25,48,runBlend):k==="air"?32:lerp(21,32,runBlend);
       const damping=k.startsWith("t")&&k!=="tilt"?.68:.90;
       for(let i=0;i<pose[k].length;i++){
         for(let j=0;j<steps;j++){
@@ -211,6 +215,14 @@
   }
   function transform(p,shift=0){return rotatePoint([p[0]*pose.scale[0],p[1]*pose.scale[1],p[2]*pose.scale[2]],shift);}
   function direction(p){const mid=rotatePoint([0,0,0]);const q=rotatePoint(p).map((n,i)=>n-mid[i]);return q;}
+  // Independent neck orientation: the face and ears move together while
+  // the torso keeps its original stride and heading.
+  function headRotation(v){
+    const [x,y,z]=v,[p,a]=pose.look;
+    const f=x*Math.cos(p)+z*Math.sin(p),h=-x*Math.sin(p)+z*Math.cos(p);
+    return [f*Math.cos(a)-y*Math.sin(a),f*Math.sin(a)+y*Math.cos(a),h];
+  }
+  function headDirection(v){return direction(headRotation(v));}
   function bone(start,end,r0,r1,blend,kind){
     if(count===MAX)return;
     const a=transform(start),b=transform(end),o=count*4;
@@ -234,9 +246,9 @@
     bone(p.chest,mix(p.chest,p.head,.70),.23,.235,.115,1);
     bone(p.head,p.head,.37,.37,.082,2);
     for(const side of [-1,1]){
-      const root=add(p.head,[-.09,side*.19,.178]);
-      const mid=add(p.head,[-.12-p.ears[0]*.08,side*.255,.315-p.ears[0]*.07]);
-      const tip=add(p.head,[-.17-p.ears[0]*.14,side*.27,.475-p.ears[0]*.17]);
+      const root=add(p.head,headRotation([-.09,side*.19,.178]));
+      const mid=add(p.head,headRotation([-.12-p.ears[0]*.08,side*.255,.315-p.ears[0]*.07]));
+      const tip=add(p.head,headRotation([-.17-p.ears[0]*.14,side*.27,.475-p.ears[0]*.17]));
       bone(root,mid,.137,.092,.10,4);
       bone(mid,tip,.092,.025,.055,4);
     }
@@ -259,7 +271,7 @@
     gl.uniform4fv(uniforms.uStart,A);gl.uniform4fv(uniforms.uEnd,B);gl.uniform4fv(uniforms.uInfo,I);
     gl.uniform1i(uniforms.uCount,count);gl.uniform2f(uniforms.uSize,canvas.width,canvas.height);gl.uniform1f(uniforms.uScale,UNIT*dpr);
     gl.uniform3fv(uniforms.uHead,transform(pose.head,floorShift));gl.uniform1f(uniforms.uHeadR,.37);
-    gl.uniform3fv(uniforms.uForward,direction([1,0,0]));gl.uniform3fv(uniforms.uLeft,direction([0,1,0]));gl.uniform3fv(uniforms.uUp,direction([0,0,1]));
+    gl.uniform3fv(uniforms.uForward,headDirection([1,0,0]));gl.uniform3fv(uniforms.uLeft,headDirection([0,1,0]));gl.uniform3fv(uniforms.uUp,headDirection([0,0,1]));
     gl.uniform4fv(uniforms.uMood,pose.expression);
     // Appearance is a replaceable palette, independent of motion.
     gl.uniform3fv(uniforms.uFur,APPEARANCE.fur);gl.uniform3fv(uniforms.uMark,APPEARANCE.mark);gl.uniform3fv(uniforms.uEye,APPEARANCE.eye);gl.uniform1f(uniforms.uPattern,APPEARANCE.pattern);
@@ -274,7 +286,7 @@
   refreshToggle();
   let x=0,y=0,cx=0,cy=0,has=false,frameId=0,last=0,speed=0,previousSpeed=0;
   let pointerVelocity=0,lastPointerAt=0;
-  let lastMove=0,down=false,downAt=0,downX=0,downY=0,dragged=false;
+  let lastMove=0,down=false,downAt=0,downX=0,downY=0,dragged=false,tapSide=1;
   let eventAt=0,eventMode="",lastRoll=0,lastDizzy=0,lastPurr=0,previousDirection=0;
   let shake=[],petting=[];
   let native=false,overLink=false,mode="idle",groundX=0,groundY=0;
@@ -320,7 +332,7 @@
     }
     const anchor=e.target.closest("a[href],button,[role=button],summary");overLink=!!anchor;
     native=(!overLink&&!!e.target.closest(textNodes))||getSelection()?.isCollapsed===false;rootHtml.classList.toggle("fluid-jacko-active",!native);dot.hidden=native;
-    dot.dataset.link=String(overLink);dot.style.transform="translate3d("+(x-3.5)+"px,"+(y-3.5)+"px,0)";
+    dot.dataset.link=String(overLink);dot.style.transform="translate3d("+(x-4)+"px,"+(y-4)+"px,0)";
     if(!fresh&&d>1.0){
       lastMove=now;
       if(d>15){
@@ -343,7 +355,7 @@
   document.addEventListener("pointerdown",e=>{
     if(e.pointerType!=="mouse"||e.button!==0||!has||!enabled)return;
     down=true;dragged=false;downAt=performance.now();downX=x;downY=y;dot.dataset.down="true";
-    if(eventMode!=="dizzy"){startEvent("tap",downAt);vel.scale[2]-=1.1;}
+    if(eventMode!=="dizzy"){tapSide=Math.cos(heading)>=0?1:-1;startEvent("tap",downAt);vel.scale[2]-=.45;}
   },{passive:true});
   document.addEventListener("pointerup",()=>{if(down){down=false;dragged=false;dot.dataset.down="false";if(eventMode==="drag"){eventMode="";vel.scale[2]+=.55;}}},{passive:true});
   document.addEventListener("wheel",e=>{
@@ -439,7 +451,7 @@
     const t=now/1000;const age=now-lastMove;
     if(now-lastPointerAt>65)pointerVelocity*=Math.exp(-dt*9);
     let elapsed=(now-eventAt)/1000;
-    if(eventMode==="tap"&&elapsed>.40)eventMode="";
+    if(eventMode==="tap"&&elapsed>.58)eventMode="";
     if(eventMode==="roll"&&elapsed>.98)eventMode="";
     if(eventMode==="dizzy"&&elapsed>2.45)eventMode="";
     if(eventMode==="purr"&&elapsed>1.65)eventMode="";
@@ -506,9 +518,14 @@
       set("hl",foot(-.63,.22,0,.30,.07));set("hr",foot(-.63,-.22,.5,.30,.07));
       set("scale",[1.14,.97,.92]);goal.ears=[.3,0];goal.t3=[-1.38,.15,.85];
     }else if(eventMode==="tap"){
-      mode="tap";const hit=Math.sin(Math.PI*clamp(elapsed/.4,0,1));
-      set("fl",[.39+.24*hit,.18,.08+.15*hit]);goal.chest[0]+=.08*hit;
-      goal.head[0]+=.085*hit;goal.scale=[1+.09*hit,1,1-.09*hit];goal.ears=[.15*hit,0];
+      mode="tap";
+      // Lift, reaching pause, then a controlled downstroke. The other
+      // forepaw remains planted. At the apex the paw reaches torso height.
+      const lift=elapsed<.22?smooth(elapsed/.22):elapsed<.32?1:1-smooth((elapsed-.32)/.26);
+      const reach=lift*(.84+.16*smooth((elapsed-.14)/.15));
+      set(tapSide>0?"fl":"fr",[.39+.56*reach,tapSide*(.19+.14*lift),.08+.62*lift]);
+      goal.chest[0]+=.025*lift;goal.chest[2]+=.035*lift;
+      goal.head[0]-=.07*lift;goal.head[2]+=.10*lift;goal.ears=[.08*lift,0];
     }else if(eventMode==="purr"){
       mode="purr";seated(t);goal.head[2]+=.035*Math.sin(elapsed*7);
       goal.expression=[.12,.15,0,1];goal.t3[2]+=.06*Math.sin(elapsed*12);
@@ -528,6 +545,20 @@
       // Natural brief blinks; never swap facial images.
       const b=t%4.9;goal.expression[0]=1-.96*Math.exp(-Math.pow((b-4.5)/.075,2));
     }
+    // Follow the ground-plane point with the neck, including at rest.
+    // A far point needs less pitch than one just beyond the paws.
+    if(["walk","run","turn","sit","idle","tap","drag"].includes(mode)){
+      const worldX=(x-cx)/UNIT,worldY=(y-cy)/(UNIT*S);
+      const fx=worldX*Math.cos(heading)+worldY*Math.sin(heading)-goal.head[0];
+      const side=-worldX*Math.sin(heading)+worldY*Math.cos(heading);
+      const yaw=clamp(Math.atan2(side,Math.max(.40,fx)),-.32,.32);
+      const distance=Math.max(.65,Math.hypot(fx,side));
+      const amount=mode==="run"?.52:mode==="tap"?.44:mode==="drag"?.72:1;
+      const dip=clamp(Math.atan2(goal.head[2],distance),.23,.73)*amount;
+      goal.look=[dip,yaw*amount];
+      goal.head[2]-=.145*amount*(.55+.45*clamp(dip/.7,0,1));
+      goal.head[0]+=.045*amount;
+    }
     if(previousSpeed>150&&speed<25)vel.scale[2]-=.95;
     if(previousSpeed<25&&speed>100)vel.scale[0]+=.8;
     previousSpeed=speed;
@@ -536,10 +567,15 @@
     groundX=cx;groundY=cy;
     canvas.style.transform="translate3d("+(groundX-W*.5).toFixed(2)+"px,"+(groundY-(H-GROUND)).toFixed(2)+"px,0)";
     root.dataset.state=mode;
-    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);root.dataset.runBlend=runBlend.toFixed(3);root.dataset.air=pose.air[0].toFixed(3);root.dataset.gaitPhase=(phase/TAU%1).toFixed(3);root.dataset.laserGap=Math.hypot(x-cx,y-cy).toFixed(1);root.dataset.laserAhead=((x-cx)*target.ux+(y-cy)*target.uy).toFixed(1);}
+    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);root.dataset.runBlend=runBlend.toFixed(3);root.dataset.air=pose.air[0].toFixed(3);root.dataset.gaitPhase=(phase/TAU%1).toFixed(3);root.dataset.headPitch=pose.look[0].toFixed(3);root.dataset.headYaw=pose.look[1].toFixed(3);root.dataset.pawHeight=Math.max(pose.fl[2],pose.fr[2]).toFixed(3);root.dataset.bodyHeight=(pose.chest[2]+pose.bodyR[1]).toFixed(3);root.dataset.laserGap=Math.hypot(x-cx,y-cy).toFixed(1);root.dataset.laserAhead=((x-cx)*target.ux+(y-cy)*target.uy).toFixed(1);}
     render();
     const fx=mode==="sleep"?"sleep":mode==="dizzy"?"dizzy":mode==="purr"?"purr":"";
-    if(expression.dataset.effect!==fx){expression.dataset.effect=fx;expression.textContent=fx==="sleep"?"z Z":fx==="dizzy"?"✦ ✧":fx==="purr"?"♥":"";}
+    if(expression.dataset.effect!==fx){
+      expression.dataset.effect=fx;expression.replaceChildren();
+      if(fx==="sleep"){
+        for(let i=0;i<3;i++){const z=document.createElement("span");z.textContent=i===0?"z":"Z";expression.append(z);}
+      }else expression.textContent=fx==="dizzy"?"✦ ✧":fx==="purr"?"♥":"";
+    }
     if(fx){const hp=transform(pose.head,floorShift);expression.style.transform="translate3d("+(cx+hp[0]*UNIT+13).toFixed(1)+"px,"+(cy-hp[1]*UNIT-28).toFixed(1)+"px,0)";}
 
     frameId=requestAnimationFrame(tick);
