@@ -61,6 +61,7 @@
     uniform float uHeadR;
     uniform vec3 uForward,uLeft,uUp,uBodyForward,uBodyLeft,uBodyUp;
     uniform vec4 uMood; // blink, mouth, daze, purr
+    uniform vec2 uGaze; // small pupil displacement in face coordinates
     uniform vec3 uFur,uMark,uEye;
     uniform float uPattern;
     uniform vec4 uShadow;
@@ -200,13 +201,14 @@
             ink=mix(ink,vec3(.045,.036,.028),eyeCover);
             float iris=(1.-smoothstep(.79,1.0,eyeEllipse))*mask;
             ink=mix(ink,uEye,iris);
-            float pupilR=(1.-smoothstep(.72,1.,length(e/vec2(.083,max(.025,aperture*.65)))))*mask;
+            vec2 pupil=e-uGaze*vec2(1.,uMood.x);
+            float pupilR=(1.-smoothstep(.72,1.,length(pupil/vec2(.083,max(.025,aperture*.65)))))*mask*eyeCover;
             ink=mix(ink,vec3(.015,.015,.018),pupilR);
             if(uMood.z>.5){
               float wave=abs(sin(atan(e.y,e.x)*2.0+length(e)*40.));
               ink=mix(ink,uEye,(1.-smoothstep(.12,.35,wave))*.85*eyeCover);
             }else{
-              float glint=(1.-smoothstep(.025,.040,length(e-vec2(-.036,.04))))*mask*uMood.x;
+              float glint=(1.-smoothstep(.025,.040,length(pupil-vec2(-.036,.04))))*mask*uMood.x*eyeCover;
               ink=mix(ink,vec3(1.),glint);
             }
           }else{
@@ -238,7 +240,7 @@
   const verts=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,verts);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const attr=gl.getAttribLocation(program,"position");gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
   const uniforms={};
-  for(const key of ["uStart","uEnd","uInfo","uCount","uSize","uScale","uHead","uHeadR","uForward","uLeft","uUp","uBodyForward","uBodyLeft","uBodyUp","uMood","uFur","uMark","uEye","uPattern","uShadow"])uniforms[key]=gl.getUniformLocation(program,key);
+  for(const key of ["uStart","uEnd","uInfo","uCount","uSize","uScale","uHead","uHeadR","uForward","uLeft","uUp","uBodyForward","uBodyLeft","uBodyUp","uMood","uGaze","uFur","uMark","uEye","uPattern","uShadow"])uniforms[key]=gl.getUniformLocation(program,key);
   const A=new Float32Array(MAX*4),B=new Float32Array(MAX*4),I=new Float32Array(MAX*4);
   const TAU=2*Math.PI,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(a,b,t)=>a+(b-a)*t;
   const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
@@ -249,7 +251,7 @@
     hip:[-.43,0,.43],chest:[.24,0,.46],head:[.51,0,.87],
     fl:[.40,.19,.08],fr:[.40,-.19,.08],hl:[-.56,.19,.08],hr:[-.56,-.19,.08],
     t1:[-.89,0,.70],t2:[-1.03,0,1.16],t3:[-.75,0,1.47],
-    bodyR:[.29,.27],scale:[1,1,1],ears:[.0,.0],expression:[1,0,0,0],tilt:[0,0],look:[0,0],air:[0]
+    bodyR:[.29,.27],scale:[1,1,1],ears:[.0,.0],expression:[1,0,0,0],tilt:[0,0],look:[0,0],gaze:[0,0],swat:[0,0],air:[0]
   });
   let goal=base(),pose=base(),vel={},runBlend=0;
   Object.keys(pose).forEach(k=>vel[k]=pose[k].map(()=>0));
@@ -258,7 +260,7 @@
     const steps=Math.max(1,Math.ceil(dt/.008)),h=dt/steps;
     for(let k of Object.keys(pose)){
       const limb=["fl","fr","hl","hr"].includes(k);
-      const omega=k.startsWith("t")&&k!=="tilt"?11:k==="expression"?29:k==="ears"?20:k==="look"?17:limb?lerp(25,48,runBlend):k==="air"?32:lerp(21,32,runBlend);
+      const omega=k.startsWith("t")&&k!=="tilt"?11:k==="expression"?29:k==="ears"?20:k==="look"?13:k==="gaze"?20:k==="swat"?55:limb?(goal.swat[0]>.5?62:lerp(25,48,runBlend)):k==="air"?32:lerp(21,32,runBlend);
       const damping=k.startsWith("t")&&k!=="tilt"?.68:.90;
       for(let i=0;i<pose[k].length;i++){
         for(let j=0;j<steps;j++){
@@ -306,8 +308,25 @@
     count=0;minZ=10;floorShift=0;const p=pose;
     const leg=(center,paw,side,fore)=>{
       let shoulder=add(center,[fore?.05:-.05,side*.175,-.035]);
-      const k=mix(shoulder,paw,.55);
+      let k=mix(shoulder,paw,.55);
       k[0]+=(fore?-.055:.13);k[1]+=side*.024;
+      // During a swat solve the folded elbow from two fixed-length bones.
+      // No arm stretching: even the most elevated paw is within reach.
+      if(fore&&p.swat[0]>.015&&side*p.swat[1]>.1){
+        const upper=.194,lower=.188;
+        const delta=paw.map((n,i)=>n-shoulder[i]);
+        const d=Math.max(.0001,Math.hypot(...delta)),len=clamp(d,.06,upper+lower-.002);
+        const axis=delta.map(n=>n/d);
+        const end=add(shoulder,axis.map(n=>n*len));
+        const along=(upper*upper+len*len-lower*lower)/(2*len);
+        const bend=Math.sqrt(Math.max(0,upper*upper-along*along));
+        const pole=[-.14,side*.16,-.08],proj=pole.reduce((a,n,i)=>a+n*axis[i],0);
+        const bendAxis=pole.map((n,i)=>n-proj*axis[i]);
+        const norm=Math.max(.0001,Math.hypot(...bendAxis));
+        const elbow=add(shoulder,axis.map((n,i)=>n*along+bendAxis[i]/norm*bend));
+        const blend=smooth(p.swat[0]);
+        paw=mix(paw,end,blend);k=mix(k,elbow,blend);
+      }
       bone(shoulder,k,fore?.135:.16,.104,.10,3);
       bone(k,paw,.106,.09,.067,3);
       bone(paw,add(paw,[.085,0,-.006]),.105,.095,.055,3);
@@ -344,7 +363,7 @@
     gl.uniform3fv(uniforms.uHead,transform(pose.head,floorShift));gl.uniform1f(uniforms.uHeadR,.37);
     gl.uniform3fv(uniforms.uForward,headDirection([1,0,0]));gl.uniform3fv(uniforms.uLeft,headDirection([0,1,0]));gl.uniform3fv(uniforms.uUp,headDirection([0,0,1]));
     gl.uniform3fv(uniforms.uBodyForward,direction([1,0,0]));gl.uniform3fv(uniforms.uBodyLeft,direction([0,1,0]));gl.uniform3fv(uniforms.uBodyUp,direction([0,0,1]));
-    gl.uniform4fv(uniforms.uMood,pose.expression);
+    gl.uniform4fv(uniforms.uMood,pose.expression);gl.uniform2fv(uniforms.uGaze,pose.gaze);
     // Appearance is a replaceable palette, independent of motion.
     gl.uniform3fv(uniforms.uFur,APPEARANCE.fur);gl.uniform3fv(uniforms.uMark,APPEARANCE.mark);gl.uniform3fv(uniforms.uEye,APPEARANCE.eye);gl.uniform1f(uniforms.uPattern,APPEARANCE.pattern);
     const h=transform([pose.hip[0],0,0]),c=transform([pose.chest[0],0,0]);
@@ -427,7 +446,7 @@
   document.addEventListener("pointerdown",e=>{
     if(e.pointerType!=="mouse"||e.button!==0||!has||!enabled)return;
     down=true;dragged=false;downAt=performance.now();downX=x;downY=y;dot.dataset.down="true";
-    if(eventMode!=="dizzy"){tapSide=Math.cos(heading)>=0?1:-1;startEvent("tap",downAt);vel.scale[2]-=.45;}
+    if(eventMode!=="dizzy"){tapSide=Math.cos(heading)>=0?1:-1;startEvent("tap",downAt);}
   },{passive:true});
   document.addEventListener("pointerup",()=>{if(down){down=false;dragged=false;dot.dataset.down="false";if(eventMode==="drag"){eventMode="";vel.scale[2]+=.55;}}},{passive:true});
   document.addEventListener("wheel",e=>{
@@ -523,7 +542,7 @@
     const t=now/1000;const age=now-lastMove;
     if(now-lastPointerAt>65)pointerVelocity*=Math.exp(-dt*9);
     let elapsed=(now-eventAt)/1000;
-    if(eventMode==="tap"&&elapsed>.58)eventMode="";
+    if(eventMode==="tap"&&elapsed>.55)eventMode="";
     if(eventMode==="roll"&&elapsed>.98)eventMode="";
     if(eventMode==="dizzy"&&elapsed>2.45)eventMode="";
     if(eventMode==="purr"&&elapsed>1.65)eventMode="";
@@ -591,13 +610,17 @@
       set("scale",[1.14,.97,.92]);goal.ears=[.3,0];goal.t3=[-1.38,.15,.85];
     }else if(eventMode==="tap"){
       mode="tap";
-      // Lift, reaching pause, then a controlled downstroke. The other
-      // forepaw remains planted. At the apex the paw reaches torso height.
-      const lift=elapsed<.22?smooth(elapsed/.22):elapsed<.32?1:1-smooth((elapsed-.32)/.26);
-      const reach=lift*(.84+.16*smooth((elapsed-.14)/.15));
-      set(tapSide>0?"fl":"fr",[.39+.56*reach,tapSide*(.19+.14*lift),.08+.62*lift]);
-      goal.chest[0]+=.025*lift;goal.chest[2]+=.035*lift;
-      goal.head[0]-=.07*lift;goal.head[2]+=.10*lift;goal.ears=[.08*lift,0];
+      // Anticipation, a bent-elbow lift, a short hold, then a fast
+      // vertical slap and recovery. The paw stays close to the shoulder.
+      const rising=smooth(elapsed/.21);
+      const downstroke=clamp((elapsed-.26)/.095,0,1);
+      const lift=rising*(1-downstroke*downstroke);
+      const impact=elapsed>.32?Math.exp(-Math.pow((elapsed-.375)/.055,2)):0;
+      goal.swat=[1,tapSide];
+      set(tapSide>0?"fl":"fr",[.40+.12*lift+.045*impact,tapSide*(.19+.07*lift),.08+.52*lift]);
+      goal.chest[2]+=.055*lift-.048*impact;
+      goal.head[0]-=.10*lift;goal.head[2]+=.11*lift-.04*impact;
+      goal.ears=[.06*impact,0];goal.scale[2]=1-.025*impact;
     }else if(eventMode==="purr"){
       mode="purr";seated(t);goal.head[2]+=.035*Math.sin(elapsed*7);
       goal.expression=[.12,.15,0,1];goal.t3[2]+=.06*Math.sin(elapsed*12);
@@ -617,19 +640,19 @@
       // Natural brief blinks; never swap facial images.
       const b=t%4.9;goal.expression[0]=1-.96*Math.exp(-Math.pow((b-4.5)/.075,2));
     }
-    // Follow the ground-plane point with the neck, including at rest.
-    // A far point needs less pitch than one just beyond the paws.
+    // Eyes lead the movement, with a restrained nod following them.
+    // Do not roll the entire head down or turn the ears into a new silhouette.
     if(["walk","run","turn","sit","idle","tap","drag"].includes(mode)){
       const worldX=(x-cx)/UNIT,worldY=(y-cy)/(UNIT*S);
-      const fx=worldX*Math.cos(heading)+worldY*Math.sin(heading)-goal.head[0];
+      const forward=worldX*Math.cos(heading)+worldY*Math.sin(heading)-goal.head[0];
       const side=-worldX*Math.sin(heading)+worldY*Math.cos(heading);
-      const yaw=clamp(Math.atan2(side,Math.max(.40,fx)),-.32,.32);
-      const distance=Math.max(.65,Math.hypot(fx,side));
-      const amount=mode==="run"?.52:mode==="tap"?.44:mode==="drag"?.72:1;
-      const dip=clamp(Math.atan2(goal.head[2],distance),.23,.73)*amount;
-      goal.look=[dip,yaw*amount];
-      goal.head[2]-=.145*amount*(.55+.45*clamp(dip/.7,0,1));
-      goal.head[0]+=.045*amount;
+      const yaw=clamp(Math.atan2(side,Math.max(.55,forward)),-.60,.60);
+      const distance=Math.max(.65,Math.hypot(forward,side));
+      const near=1-smooth((distance-.7)/2.2);
+      const amount=mode==="run"?.26:mode==="tap"?.55:mode==="drag"?.45:1;
+      goal.gaze=[clamp(yaw*.105,-.060,.060)*amount,-(.018+.035*near)*amount];
+      goal.look=[(.055+.14*near)*amount,clamp(yaw*.27,-.14,.14)*amount];
+      if(mode!=="tap")goal.head[2]-=(.027+.038*near)*amount;
     }
     if(previousSpeed>150&&speed<25)vel.scale[2]-=.95;
     if(previousSpeed<25&&speed>100)vel.scale[0]+=.8;
@@ -639,7 +662,7 @@
     groundX=cx;groundY=cy;
     canvas.style.transform="translate3d("+(groundX-W*.5).toFixed(2)+"px,"+(groundY-(H-GROUND)).toFixed(2)+"px,0)";
     root.dataset.state=mode;
-    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);root.dataset.runBlend=runBlend.toFixed(3);root.dataset.air=pose.air[0].toFixed(3);root.dataset.gaitPhase=(phase/TAU%1).toFixed(3);root.dataset.headPitch=pose.look[0].toFixed(3);root.dataset.headYaw=pose.look[1].toFixed(3);root.dataset.pawHeight=Math.max(pose.fl[2],pose.fr[2]).toFixed(3);root.dataset.bodyHeight=(pose.chest[2]+pose.bodyR[1]).toFixed(3);root.dataset.laserGap=Math.hypot(x-cx,y-cy).toFixed(1);root.dataset.laserAhead=((x-cx)*target.ux+(y-cy)*target.uy).toFixed(1);}
+    if(debugHeading){root.dataset.heading=heading.toFixed(4);root.dataset.targetHeading=desiredHeading.toFixed(4);root.dataset.runBlend=runBlend.toFixed(3);root.dataset.air=pose.air[0].toFixed(3);root.dataset.gaitPhase=(phase/TAU%1).toFixed(3);root.dataset.headPitch=pose.look[0].toFixed(3);root.dataset.headYaw=pose.look[1].toFixed(3);root.dataset.gazeX=pose.gaze[0].toFixed(3);root.dataset.gazeY=pose.gaze[1].toFixed(3);root.dataset.pawReach=Math.max(pose.fl[0],pose.fr[0]).toFixed(3);root.dataset.pawHeight=Math.max(pose.fl[2],pose.fr[2]).toFixed(3);root.dataset.bodyHeight=(pose.chest[2]+pose.bodyR[1]).toFixed(3);root.dataset.laserGap=Math.hypot(x-cx,y-cy).toFixed(1);root.dataset.laserAhead=((x-cx)*target.ux+(y-cy)*target.uy).toFixed(1);}
     render();
     const fx=mode==="sleep"?"sleep":mode==="dizzy"?"dizzy":mode==="purr"?"purr":"";
     if(expression.dataset.effect!==fx){

@@ -33,7 +33,7 @@ export default function JackoCursor() {
   if (engine === null) return null;
   return (
     <Script
-      src={engine === "jacko" ? "/jacko-cursor/fluid-cursor-jacko.js?v=paintgaze12" : engine === "fluid" ? "/jacko-cursor/fluid-cursor.js?v=gaze12" : "/jacko-cursor/jacko-cursor.js"}
+      src={engine === "jacko" ? "/jacko-cursor/fluid-cursor-jacko.js?v=paintswat13" : engine === "fluid" ? "/jacko-cursor/fluid-cursor.js?v=swat13" : "/jacko-cursor/jacko-cursor.js"}
       strategy="afterInteractive"
     />
   );
